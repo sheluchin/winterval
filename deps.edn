@@ -1,0 +1,16 @@
+{:paths ["src"]
+ :deps  {org.clojure/clojure        {:mvn/version "1.12.0"}
+         metosin/malli              {:mvn/version "0.20.1"}
+         com.fulcrologic/guardrails {:mvn/version "1.4.0"}}
+ :aliases
+ {:repl {:extra-paths ["test"]
+         :extra-deps  {nrepl/nrepl            {:mvn/version "1.3.0"}
+                       fulcrologic/fulcro-spec {:mvn/version "3.2.11"}}
+         :jvm-opts    ["-Dguardrails.enabled=true" "-Dguardrails.mode=:all"
+                       "-Dguardrails.config=guardrails-test.edn"]
+         :main-opts   ["-m" "nrepl.cmdline"]}
+  :test {:extra-paths ["test"]
+         :extra-deps  {fulcrologic/fulcro-spec {:mvn/version "3.2.11"}}
+         :jvm-opts    ["-Dguardrails.enabled=true" "-Dguardrails.mode=:all"
+                       "-Dguardrails.config=guardrails-test.edn"]
+         :main-opts   ["-e" "(require 'fulcro-spec.reporters.terminal 'winterval.engine-test 'winterval.ui-test 'winterval.charts-test 'winterval.guide-test 'winterval.timer-test) (let [{:keys [fail error]} (clojure.test/run-tests 'winterval.engine-test 'winterval.ui-test 'winterval.charts-test 'winterval.guide-test 'winterval.timer-test)] (System/exit (+ fail error)))"]}}}

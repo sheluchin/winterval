@@ -1,0 +1,675 @@
+(ns winterval.engine
+  "Pure functions over winterval data. Runs on JVM, bb and in the browser.
+  gspecs refer to winterval.malli-specs."
+  (:require [clojure.string :as str]
+            [com.fulcrologic.guardrails.malli.core :refer [>defn >defn- =>]]
+            [winterval.malli-specs :as ms]))
+
+;; --- Arithmetic --------------------------------------------------------------
+
+(>defn reps-per-side
+  "Reps one side does: sets x the sum of the rungs."
+  [{:keys [sets rungs]}]
+  [::ms/shape => nat-int?]
+  (* sets (reduce + rungs)))
+
+(>defn total-reps
+  "All reps; alternating lifts count both sides."
+  [sided shape]
+  [::ms/sided ::ms/shape => nat-int?]
+  (cond-> (reps-per-side shape) (= sided :alternating) (* 2)))
+
+(>defn work-kg
+  "Total kg moved: Wildman's 'work capacity' (kg x sets x reps)."
+  [sided kg shape]
+  [::ms/sided ::ms/kg ::ms/shape => number?]
+  (* kg (total-reps sided shape)))
+
+(>defn- ceil-div [a b]
+  [nat-int? pos-int? => nat-int?]
+  (quot (+ a b -1) b))
+
+(>defn- index-of [coll x]
+  [sequential? any? => [:maybe nat-int?]]
+  (first (keep-indexed (fn [i y] (when (= x y) i)) coll)))
+
+;; --- Calendar dates (pure; no host date types) ------------------------------
+;; Day numbers count days since 1970-01-01 (Hinnant's civil-date algorithm), so
+;; the same code runs on the JVM, bb and in the browser.
+
+(def weekday-order [:mon :tue :wed :thu :fri :sat :sun])
+
+(>defn date->day
+  "Days since 1970-01-01 for a YYYY-MM-DD date (proleptic Gregorian)."
+  [date]
+  [::ms/date => int?]
+  (let [[y m d] (map parse-long (str/split date #"-"))
+        y   (if (<= m 2) (dec y) y)
+        era (quot (if (neg? y) (- y 399) y) 400)
+        yoe (- y (* era 400))
+        doy (+ (quot (+ (* 153 (+ m (if (> m 2) -3 9))) 2) 5) (dec d))
+        doe (+ (* yoe 365) (quot yoe 4) (- (quot yoe 100)) doy)]
+    (+ (* era 146097) doe -719468)))
+
+(>defn- pad2 [n]
+  [nat-int? => :string]
+  (if (< n 10) (str "0" n) (str n)))
+
+(>defn day->date
+  "YYYY-MM-DD for days since 1970-01-01."
+  [day]
+  [int? => ::ms/date]
+  (let [z   (+ day 719468)
+        era (quot (if (neg? z) (- z 146096) z) 146097)
+        doe (- z (* era 146097))
+        yoe (quot (- doe (quot doe 1460) (- (quot doe 36524)) (quot doe 146096)) 365)
+        doy (- doe (- (+ (* 365 yoe) (quot yoe 4)) (quot yoe 100)))
+        mp  (quot (+ (* 5 doy) 2) 153)
+        d   (inc (- doy (quot (+ (* 153 mp) 2) 5)))
+        m   (if (< mp 10) (+ mp 3) (- mp 9))
+        y   (+ yoe (* era 400) (if (<= m 2) 1 0))]
+    (str y "-" (pad2 m) "-" (pad2 d))))
+
+(>defn weekday
+  "Weekday keyword of a day number."
+  [day]
+  [int? => ::ms/weekday]
+  (nth weekday-order (mod (+ day 3) 7)))
+
+(>defn next-on
+  "First day number on or after `day` that falls on weekday `wd`."
+  [day wd]
+  [int? ::ms/weekday => int?]
+  (+ day (mod (- (index-of weekday-order wd) (index-of weekday-order (weekday day))) 7)))
+
+;; --- Scheme -> ordered shapes ------------------------------------------------
+
+(defmulti ^:private -shapes :scheme/type)
+
+(>defn shapes
+  "Every shape a scheme can produce, easiest first."
+  [scheme]
+  [::ms/scheme => ::ms/shapes]
+  (-shapes scheme))
+
+(defmethod -shapes :volume [{:scheme/keys [rungs max-sets]}]
+  (mapv (fn [s] {:sets s :rungs rungs}) (range 1 (inc max-sets))))
+
+(>defn- ladder [top]
+  [pos-int? => ::ms/rungs]
+  (vec (range top 0 -1)))
+
+(defmethod -shapes :ladder [{:scheme/keys [start-top max-top max-ladders]}]
+  (loop [top start-top, from 1, acc []]
+    (if (> top max-top)
+      acc
+      (let [rungs (ladder top)
+            steps (mapv (fn [n] {:sets n :rungs rungs})
+                        (range from (inc max-ladders)))
+            vol   (reps-per-side (peek steps))]
+        ;; next rung starts at the ladder count that keeps volume
+        (recur (inc top) (ceil-div vol (reduce + (ladder (inc top)))) (into acc steps))))))
+
+(defmethod -shapes :density [{:scheme/keys [volume from-reps to-reps]}]
+  (mapv (fn [r] {:sets (quot volume r) :rungs [r]})
+        (range from-reps (inc to-reps))))
+
+;; --- Track helpers -----------------------------------------------------------
+
+(>defn track
+  "Track `id` of `cycle`."
+  [cycle id]
+  [::ms/cycle :keyword => [:maybe ::ms/track]]
+  (get-in cycle [:cycle/tracks id]))
+
+(>defn sided
+  "How the track's exercise counts sides."
+  [exercises t]
+  [::ms/exercises ::ms/track => ::ms/sided]
+  (get-in exercises [(:track/exercise t) :exercise/sided]))
+
+(>defn light-index
+  "Light track position after `n-done` completed sessions. Holds at the end."
+  [{:track/keys [scheme advance]} n-done]
+  [::ms/track nat-int? => nat-int?]
+  (let [all   (shapes scheme)
+        start (index-of all (:advance/start advance))]
+    (assert (some? start) "start shape not in scheme")
+    (min (dec (count all)) (+ start (* (:advance/every advance) n-done)))))
+
+(>defn heavy-fit
+  "Largest shape index for heavy track `t` whose work is strictly below `cap`;
+  0 when none fits."
+  [t s cap]
+  [::ms/track ::ms/sided number? => nat-int?]
+  (let [kg (:track/kg t)]
+    (or (last (keep-indexed (fn [i sh] (when (< (work-kg s kg sh) cap) i))
+                            (shapes (:track/scheme t))))
+        0)))
+
+(>defn ->rx
+  "A prescription for track `t` at `shape`."
+  [t shape]
+  [::ms/track ::ms/shape => ::ms/rx]
+  {:rx/exercise (:track/exercise t)
+   :rx/kg       (:track/kg t)
+   :rx/sets     (:sets shape)
+   :rx/rungs    (:rungs shape)
+   :rx/timing   (:track/timing t)})
+
+(>defn rx-shape
+  "The shape part of a prescription."
+  [rx]
+  [::ms/rx => ::ms/shape]
+  {:sets (:rx/sets rx) :rungs (:rx/rungs rx)})
+
+;; --- Live state from the log -------------------------------------------------
+;; Only :done advances a track; :partial (fewer sets than prescribed) repeats
+;; the same shape.
+
+(>defn- track-log [log id]
+  [::ms/log :keyword => ::ms/log]
+  (filterv #(= id (:log/track %)) log))
+
+(>defn- n-done [log id]
+  [::ms/log :keyword => nat-int?]
+  (count (filter #(= :done (:log/outcome %)) (track-log log id))))
+
+(declare current-session)
+
+(>defn- light-this-week
+  "Last log entry for track `id` in the week of the session in progress."
+  [cycle log id]
+  [::ms/cycle ::ms/log :keyword => [:maybe ::ms/log-entry]]
+  (let [per-week (count (:cycle/week cycle))
+        week     (quot (current-session cycle log) per-week)]
+    (peek (filterv #(= week (quot (:log/session %) per-week)) (track-log log id)))))
+
+(>defn current-shape
+  "The shape track `id` should do next, given the log."
+  [cycle exercises log id]
+  [::ms/cycle ::ms/exercises ::ms/log :keyword => ::ms/shape]
+  (let [t   (track cycle id)
+        all (shapes (:track/scheme t))
+        adv (:track/advance t)]
+    (case (:advance/type adv)
+      :walk  (nth all (light-index t (n-done log id)))
+      :below (let [lid    (:advance/track adv)
+                   light  (track cycle lid)
+                   s      (sided exercises t)
+                   ;; compare against this week's light session: the logged one
+                   ;; if it already happened this week, else the upcoming one
+                   cap    (work-kg s (:track/kg light)
+                                   (or (some-> (light-this-week cycle log lid) :log/rx rx-shape)
+                                       (current-shape cycle exercises log lid)))
+                   fit    (heavy-fit t s cap)
+                   last-e (peek (track-log log id))
+                   last-i (some->> last-e :log/rx rx-shape (index-of all))]
+               (nth all (cond (nil? last-i)                      fit
+                              (not= :done (:log/outcome last-e)) last-i ; repeat
+                              :else                              (max last-i fit)))))))
+
+(>defn current-session
+  "Session number in progress: the last logged one if it still has open slots,
+  otherwise the next one."
+  [cycle log]
+  [::ms/cycle ::ms/log => nat-int?]
+  (let [days (:cycle/week cycle)]
+    (if-let [last-n (:log/session (peek log))]
+      (let [day    (nth days (mod last-n (count days)))
+            logged (set (map :log/track (filter #(= last-n (:log/session %)) log)))]
+        (if (every? logged (:day/slots day)) (inc last-n) last-n))
+      0)))
+
+(>defn unlog
+  "The log without track `id`'s entry in `session`; unchanged if there is none.
+  Reopens that lift: the engine derives everything else from the log."
+  [log session id]
+  [::ms/log nat-int? :keyword => ::ms/log]
+  (filterv #(not (and (= session (:log/session %)) (= id (:log/track %)))) log))
+
+(>defn today
+  "Everything the UI needs for the session in progress."
+  [cycle exercises log]
+  [::ms/cycle ::ms/exercises ::ms/log => ::ms/today]
+  (let [days   (:cycle/week cycle)
+        n      (current-session cycle log)
+        day    (nth days (mod n (count days)))
+        logged (into {} (comp (filter #(= n (:log/session %)))
+                              (map (juxt :log/track identity)))
+                     log)]
+    {:session n
+     :week    (inc (quot n (count days)))
+     :day     day
+     :slots   (vec (for [id (:day/slots day)
+                         :let [t (track cycle id)]]
+                     {:track t
+                      :entry (logged id)
+                      :rx    (or (:log/rx (logged id))
+                                 (->rx t (current-shape cycle exercises log id)))}))}))
+
+(>defn cycle-complete?
+  "Every light track has a :done session at its last shape."
+  [cycle log]
+  [::ms/cycle ::ms/log => boolean?]
+  (every? (fn [[id t]]
+            (or (not= :light (:track/role t))
+                (let [top (peek (shapes (:track/scheme t)))]
+                  (boolean
+                   (some #(and (= :done (:log/outcome %)) (= top (rx-shape (:log/rx %))))
+                         (track-log log id))))))
+          (:cycle/tracks cycle)))
+
+;; --- Projection: the plan assuming every session is :done ---------------------
+
+(>defn plan
+  "Week-by-week plan, by simulating a log where everything is done."
+  [cycle exercises]
+  [::ms/cycle ::ms/exercises => ::ms/plan]
+  (let [days (:cycle/week cycle)]
+    (loop [log [], weeks [], guard 0]
+      (if (or (cycle-complete? cycle log) (> guard 200))
+        weeks
+        (let [[log days*]
+              (reduce (fn [[log acc] _]
+                        (let [{:keys [session day slots]} (today cycle exercises log)]
+                          [(into log (for [{:keys [track rx]} slots]
+                                       {:log/date "" :log/session session
+                                        :log/track (:track/id track)
+                                        :log/rx rx :log/outcome :done}))
+                           (conj acc {:day (:day/label day)
+                                      :rx  (mapv :rx slots)})]))
+                      [log []] days)]
+          (recur log (conj weeks {:week (inc (count weeks)) :days days*}) (inc guard)))))))
+
+;; --- Calendar: the cycle on real dates ---------------------------------------
+
+(>defn- session-of
+  "A schedule row for session `n` on `date`."
+  [cycle n date slots]
+  [::ms/cycle nat-int? ::ms/date [:vector ::ms/sched-slot] => ::ms/session]
+  (let [days (:cycle/week cycle)
+        day  (nth days (mod n (count days)))]
+    {:session    n
+     :week       (inc (quot n (count days)))
+     :day        (:day/label day)
+     :weekday    (:day/weekday day)
+     :date       date
+     :projected? (every? (comp nil? :outcome) slots)
+     :slots      slots}))
+
+(>defn- sched-slot
+  "A schedule slot from a track id, its prescription and its log entry, if any."
+  [id rx entry]
+  [:keyword ::ms/rx [:maybe ::ms/log-entry] => ::ms/sched-slot]
+  (cond-> {:track id :rx rx :outcome (:log/outcome entry)} (:log/sets entry) (assoc :sets (:log/sets entry)) (:log/note entry) (assoc :note (:log/note entry))))
+
+(>defn- mark-late
+  "Mark each session done (or set) after the day it was due: the first of its
+  weekday after the previous session. Kept for logged sessions too, so missed
+  days stay visible in history."
+  [rows]
+  [[:vector ::ms/session] => [:vector ::ms/session]]
+  (into (if (seq rows) [(first rows)] [])
+        (map (fn [prev row]
+               (let [due (next-on (inc (date->day (:date prev))) (:weekday row))]
+                 (cond-> row
+                   (> (date->day (:date row)) due) (assoc :late-from (day->date due)))))
+             rows (rest rows))))
+
+(>defn schedule
+  "Every session of the cycle on a date: logged ones as they happened, the
+  rest projected onto the cycle's weekdays from `today-date` on, assuming each
+  is logged Done. Partial sessions push the projection back.
+  Missed days defer, never skip: a session whose day has passed moves to
+  today, marked :late-from its original date, and later ones follow it."
+  [cycle exercises log today-date]
+  [::ms/cycle ::ms/exercises ::ms/log ::ms/date => ::ms/schedule]
+  (let [cur      (current-session cycle log)
+        past     (for [[n es] (sort-by key (group-by :log/session log))
+                       :when (< n cur)]
+                   (session-of cycle n (:log/date (first es))
+                               (mapv #(sched-slot (:log/track %) (:log/rx %) %) es)))
+        last-day (some-> (peek log) :log/date date->day)
+        now      (date->day today-date)
+        start    (max now (if last-day (inc last-day) 0))]
+    (loop [log log, from start, acc (vec past), guard 0]
+      (if (or (cycle-complete? cycle log) (> guard 200))
+        (mark-late acc)
+        (let [{:keys [session day slots]} (today cycle exercises log)
+              logged (keep :entry slots)
+              wd     (:day/weekday day)
+              ;; only the session in progress can be overdue, and only once
+              ;; training has started
+              due    (when (and (zero? guard) (empty? logged) last-day)
+                       (next-on (inc last-day) wd))
+              late?  (and due (< due now))
+              date   (cond (seq logged) (:log/date (first logged))
+                           late?        today-date
+                           :else        (day->date (next-on from wd)))
+              row    (session-of cycle session date
+                                 (mapv (fn [{:keys [track rx entry]}]
+                                         (sched-slot (:track/id track) rx entry))
+                                       slots))]
+          (recur (into log (for [{:keys [track rx entry]} slots :when (nil? entry)]
+                             {:log/date date :log/session session
+                              :log/track (:track/id track) :log/rx rx :log/outcome :done}))
+                 (max from (inc (date->day date)))
+                 (conj acc row)
+                 (inc guard)))))))
+
+(>defn progress
+  "Headline numbers for a schedule: sessions fully logged, the week in
+  progress, and the projected finish date."
+  [sched]
+  [::ms/schedule => ::ms/progress]
+  (let [open? (fn [s] (some (comp nil? :outcome) (:slots s)))]
+    {:done   (count (remove open? sched))
+     :total  (count sched)
+     :week   (or (:week (first (filter open? sched))) (:week (peek sched)) 1)
+     :weeks  (or (:week (peek sched)) 0)
+     :finish (:date (peek sched))}))
+
+(>defn weekly-reps
+  "Reps per week for exercise `ex-id`: :done counts the sets logged on every
+  logged slot; :planned counts slots not yet logged."
+  [exercises sched ex-id]
+  [::ms/exercises ::ms/schedule :keyword => [:vector ::ms/week-reps]]
+  (let [s (get-in exercises [ex-id :exercise/sided])]
+    (->> sched
+         (group-by :week)
+         (sort-by key)
+         (mapv (fn [[w rows]]
+                 (let [slots (filter #(= ex-id (:rx/exercise (:rx %))) (mapcat :slots rows))
+                       reps  (fn [logged?]
+                               (reduce + (for [{:keys [rx outcome] :as sl} slots
+                                               :when (= logged? (some? outcome))
+                                               :let  [n (:sets sl (:rx/sets rx))]
+                                               :when (pos? n)]
+                                           (total-reps s (assoc (rx-shape rx) :sets n)))))]
+                   {:week w :done (reps true) :planned (reps false)}))))))
+
+(>defn sets-done
+  "Sets logged for an entry: the prescription's unless adjusted."
+  [entry]
+  [::ms/log-entry => nat-int?]
+  (:log/sets entry (:rx/sets (:log/rx entry))))
+
+(>defn adjust-sets
+  "Adjust the sets done on track `id`'s entry in `session` by `delta`, never
+  below 0. The count decides the outcome: the prescribed sets or more is
+  Done (advances next time), fewer is Partial (repeats the step). Back at
+  the prescription the adjustment is dropped."
+  [log session id delta]
+  [::ms/log nat-int? :keyword int? => ::ms/log]
+  (mapv (fn [{:log/keys [rx] :as e}]
+          (if (and (= session (:log/session e)) (= id (:log/track e)))
+            (let [n      (max 0 (+ (sets-done e) delta))
+                  target (:rx/sets rx)]
+              (cond-> (assoc e :log/outcome (if (< n target) :partial :done))
+                (= n target)    (dissoc :log/sets)
+                (not= n target) (assoc :log/sets n)))
+            e))
+        log))
+
+(def note-max "Longest note kept, in characters." 500)
+
+(>defn set-note
+  "Set the note on track `id`'s entry in `session`: trimmed and cut to
+  `note-max`; a blank note removes it."
+  [log session id text]
+  [::ms/log nat-int? :keyword :string => ::ms/log]
+  (let [t (str/trim text)
+        t (subs t 0 (min note-max (count t)))]
+    (mapv (fn [e]
+            (if (and (= session (:log/session e)) (= id (:log/track e)))
+              (if (str/blank? t) (dissoc e :log/note) (assoc e :log/note t))
+              e))
+          log)))
+
+;; --- Plan setup: lifts + bells + days <-> cycle --------------------------------
+
+(>defn- track-id [ex role]
+  [:keyword ::ms/role => :keyword]
+  (keyword (str (name ex) "-" (name role))))
+
+(>defn build-cycle
+  "A cycle from a setup, using each lift's default programming. Day A trains
+  lift 1 heavy, lift 2 light, lift 3 heavy; Day B the other way round."
+  [exercises {:setup/keys [lifts days]}]
+  [::ms/exercises ::ms/setup => ::ms/cycle]
+  (let [tracks (into {}
+                     (for [{:lift/keys [exercise light-kg heavy-kg]} lifts
+                           :let [p    (get-in exercises [exercise :exercise/program])
+                                 lid  (track-id exercise :light)
+                                 hid  (track-id exercise :heavy)
+                                 base {:track/exercise exercise
+                                       :track/scheme   (:program/scheme p)
+                                       :track/timing   (:program/timing p)}]
+                           t [(assoc base :track/id lid :track/role :light :track/kg light-kg
+                                     :track/advance {:advance/type  :walk
+                                                     :advance/start (:program/start p)
+                                                     :advance/every (:program/every p)})
+                              (assoc base :track/id hid :track/role :heavy :track/kg heavy-kg
+                                     :track/advance {:advance/type :below :advance/track lid})]]
+                       [(:track/id t) t]))
+        slots  (fn [day-a?]
+                 (vec (map-indexed (fn [i {:lift/keys [exercise]}]
+                                     (track-id exercise (if (= (even? i) day-a?) :heavy :light)))
+                                   lifts)))]
+    {:cycle/id          (keyword "plan" (str/join "+" (map (comp name :lift/exercise) lifts)))
+     :cycle/week        [{:day/label "A" :day/weekday (first days) :day/slots (slots true)}
+                         {:day/label "B" :day/weekday (second days) :day/slots (slots false)}]
+     :cycle/tracks      tracks
+     :cycle/on-complete [:heavier :complexity :density]}))
+
+(>defn cycle-setup
+  "The setup a cycle stands for: its lifts in Day A order with their bells,
+  and its days. Works for hand-written cycles too."
+  [cycle]
+  [::ms/cycle => ::ms/setup]
+  (let [tracks (vals (:cycle/tracks cycle))
+        kg     (fn [ex role] (some #(when (and (= ex (:track/exercise %)) (= role (:track/role %)))
+                                      (:track/kg %))
+                                   tracks))
+        exs    (distinct (map #(:track/exercise (track cycle %))
+                              (get-in cycle [:cycle/week 0 :day/slots])))]
+    {:setup/lifts (vec (for [ex exs]
+                         {:lift/exercise ex
+                          :lift/light-kg (kg ex :light)
+                          :lift/heavy-kg (kg ex :heavy)}))
+     :setup/days  [(get-in cycle [:cycle/week 0 :day/weekday])
+                   (get-in cycle [:cycle/week 1 :day/weekday] (get-in cycle [:cycle/week 0 :day/weekday]))]}))
+
+(>defn setup-errors
+  "What's wrong with a setup, in words that say how to fix it; [] when fine."
+  [exercises {:setup/keys [lifts days]}]
+  [::ms/exercises [:map [:setup/lifts [:vector ::ms/lift]] [:setup/days [:tuple ::ms/weekday ::ms/weekday]]]
+   => [:vector :string]]
+  (let [ex-name (fn [id] (get-in exercises [id :exercise/name] (name id)))
+        counts  (frequencies (map :lift/exercise lifts))]
+    (vec (concat
+          (when (empty? lifts) ["Pick at least one lift."])
+          (when (> (count lifts) 3) ["Pick at most 3 lifts, so a session stays under about 30 minutes."])
+          (for [[id n] counts :when (> n 1)]
+            (str (ex-name id) " is in the plan twice. Pick a different lift for one of them."))
+          (for [{:lift/keys [exercise light-kg heavy-kg]} lifts
+                :when (<= heavy-kg light-kg)]
+            (str (ex-name exercise) ": the heavy bell (" heavy-kg " kg) must be heavier than the light bell ("
+                 light-kg " kg)."))
+          (when (apply = days) ["Day A and Day B need different days."])))))
+
+(>defn change-plan
+  "Apply a new setup on `date`. Same lifts and bells with new days: the
+  current plan keeps going on the new days (:days). Different lifts or bells:
+  the current plan moves to history and a new one starts (:new); an unstarted
+  plan is just replaced. Nothing different: :same."
+  [exercises athlete setup date]
+  [::ms/exercises ::ms/athlete ::ms/setup ::ms/date => ::ms/plan-change]
+  (let [{:athlete/keys [cycle log]} athlete
+        cur (cycle-setup cycle)]
+    (cond
+      (= cur setup)
+      {:athlete athlete :kind :same}
+
+      (= (:setup/lifts cur) (:setup/lifts setup))
+      {:athlete (update-in athlete [:athlete/cycle :cycle/week]
+                           (fn [week] (mapv #(assoc %1 :day/weekday %2) week (:setup/days setup))))
+       :kind    :days}
+
+      :else
+      {:athlete (cond-> (assoc athlete
+                               :athlete/cycle (build-cycle exercises setup)
+                               :athlete/log [])
+                  (seq log) (update :athlete/history (fnil conj [])
+                                    {:cycle cycle :log log :ended date :reason :changed}))
+       :kind    :new})))
+
+(>defn- plan-row [exercises cycle log ended reason current? today]
+  [::ms/exercises ::ms/cycle ::ms/log [:maybe ::ms/date] [:maybe :keyword] :boolean ::ms/date
+   => ::ms/plan-row]
+  {:setup    (cycle-setup cycle)
+   :started  (:log/date (first log))
+   :ended    ended
+   :current? current?
+   :reason   reason
+   :sessions (:done (progress (schedule cycle exercises log (or ended today))))})
+
+(>defn plan-timeline
+  "Every plan the athlete has had, newest first: the current one, then
+  history. Older history entries may lack an end date."
+  [exercises athlete today]
+  [::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/plan-row]]
+  (into [(plan-row exercises (:athlete/cycle athlete) (:athlete/log athlete) nil nil true today)]
+        (for [{:keys [cycle log ended reason]} (rseq (vec (:athlete/history athlete)))]
+          (plan-row exercises cycle log (or ended (:log/date (peek log))) reason false today))))
+
+;; --- Work over time, across plans --------------------------------------------
+
+(>defn week-start
+  "Day number of the Monday on or before `day`."
+  [day]
+  [int? => int?]
+  (- day (mod (+ day 3) 7)))
+
+(>defn- rx-work
+  "kg moved by `sets` sets of a prescription."
+  [exercises rx sets]
+  [::ms/exercises ::ms/rx nat-int? => nat-int?]
+  (if (pos? sets)
+    (long (work-kg (get-in exercises [(:rx/exercise rx) :exercise/sided]) (:rx/kg rx)
+                   (assoc (rx-shape rx) :sets sets)))
+    0))
+
+(>defn work-weeks
+  "Work (kg moved) per calendar week, Monday first, over every plan: :done
+  from the sets logged in each plan, :planned from the current plan's
+  sessions not logged yet. Empty weeks in between are kept, so gaps show."
+  [exercises athlete today]
+  [::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
+  (let [add     (fn [m date kg] (update m (week-start (date->day date)) (fnil + 0) kg))
+        logs    (concat (mapcat :log (:athlete/history athlete)) (:athlete/log athlete))
+        done    (reduce (fn [m e] (add m (:log/date e) (rx-work exercises (:log/rx e) (sets-done e))))
+                        {} logs)
+        sched   (schedule (:athlete/cycle athlete) exercises (:athlete/log athlete) today)
+        planned (reduce (fn [m {:keys [date slots]}]
+                          (reduce (fn [m {:keys [rx outcome]}]
+                                    (if outcome m (add m date (rx-work exercises rx (:rx/sets rx)))))
+                                  m slots))
+                        {} sched)
+        ks      (concat (keys done) (keys planned))]
+    (if (empty? ks)
+      []
+      (vec (for [d (range (apply min ks) (inc (apply max ks)) 7)]
+             {:start (day->date d) :done (done d 0) :planned (planned d 0)})))))
+
+(>defn plan-changes
+  "When each plan after the first took over, oldest first, with its lifts'
+  names: the day the plan before it ended."
+  [exercises athlete today]
+  [::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/plan-switch]]
+  (let [rows (rseq (plan-timeline exercises athlete today))]
+    (vec (for [[prev nxt] (partition 2 1 rows)
+               :let [date (or (:ended prev) (:started nxt))]
+               :when date]
+           {:date  date
+            :lifts (mapv #(get-in exercises [(:lift/exercise %) :exercise/name])
+                         (:setup/lifts (:setup nxt)))}))))
+
+;; --- Cycle completion --------------------------------------------------------
+
+(>defn promote
+  "Next cycle: heavy bell becomes light, next bell up becomes heavy.
+  nil when there's no heavier bell (-> add complexity instead)."
+  [cycle bells-kg]
+  [::ms/cycle [:vector ::ms/kg] => [:maybe ::ms/cycle]]
+  (let [tracks (:cycle/tracks cycle)
+        moved  (reduce (fn [acc [id t]]
+                         (if (= :heavy (:track/role t))
+                           (let [light-id (get-in t [:track/advance :advance/track])
+                                 next-kg  (first (filter #(> % (:track/kg t)) (sort bells-kg)))]
+                             (if next-kg
+                               (-> acc
+                                   (assoc-in [light-id :track/kg] (:track/kg t))
+                                   (assoc-in [id :track/kg] next-kg))
+                               (reduced nil)))
+                           acc))
+                       tracks tracks)]
+    (when moved (assoc cycle :cycle/tracks moved))))
+
+;; --- Words -------------------------------------------------------------------
+
+(>defn fmt-shape
+  "`2 × 10` or `3 × (3-2-1)`."
+  [{:keys [sets rungs]}]
+  [::ms/shape => :string]
+  (str sets " × " (if (= 1 (count rungs))
+                    (first rungs)
+                    (str "(" (str/join "-" rungs) ")"))))
+
+(>defn fmt-rx
+  "`16 kg  3 × (3-2-1)`."
+  [rx]
+  [::ms/rx => :string]
+  (str (:rx/kg rx) " kg  " (fmt-shape (rx-shape rx))))
+
+(>defn- plural [n word]
+  [nat-int? :string => :string]
+  (str n " " word (when (not= 1 n) "s")))
+
+(>defn describe
+  "The prescription in plain words, so nobody has to decode the notation."
+  [sided {:rx/keys [sets rungs timing]}]
+  [::ms/sided ::ms/rx => :string]
+  (let [ladder? (> (count rungs) 1)
+        side    (if (= sided :alternating) " per side" "")
+        what    (if ladder?
+                  (str (plural sets "ladder") " of " (str/join "-" rungs) ": "
+                       (str/join ", " (for [r rungs]
+                                        (if (= sided :alternating)
+                                          (str r " left, " r " right")
+                                          (plural r "rep"))))
+                       ", without putting the bell down.")
+                  (str (plural sets "set") " of " (first rungs) side "."))
+        how     (case (:timing/type timing)
+                  :emom       " Start a set at the top of each minute; rest for whatever is left of it."
+                  :fixed-rest (str " Rest " (:timing/rest-s timing) " s after each "
+                                   (if ladder? "ladder" "set") ".")
+                  :continuous " Keep moving, no rest.")]
+    (str what how)))
+
+(>defn next-step
+  "What a just-logged entry means for the next time this track comes up.
+  A heavy track's next step depends on a light session that hasn't happened
+  yet, so it reports :follows-light instead of guessing."
+  [cycle exercises log-after id]
+  [::ms/cycle ::ms/exercises ::ms/log :keyword => ::ms/next-step]
+  (let [t       (track cycle id)
+        next-rx (->rx t (current-shape cycle exercises log-after id))
+        entry   (peek (track-log log-after id))
+        same?   (= (rx-shape next-rx) (rx-shape (:log/rx entry)))]
+    {:rx   next-rx
+     :kind (cond (not= :done (:log/outcome entry)) :repeat
+                 (= :heavy (:track/role t))         :follows-light
+                 same?                              :hold
+                 :else                              :advance)}))

@@ -1,0 +1,13 @@
+{:paths ["bb" "src"]
+ :deps  {org.babashka/http-server {:mvn/version "0.1.14"}
+         metosin/malli            {:mvn/version "0.20.1"}
+         com.fulcrologic/guardrails {:mvn/version "1.4.0"}}
+ ;; Each task's options are declared in :org.babashka/cli metadata on its
+ ;; function in bb/tasks.clj; `bb <task> --help` lists them.
+ :tasks {test    {:exec-fn tasks/test}
+         css     {:exec-fn tasks/css}
+         dev     {:exec-fn tasks/dev}
+         release {:exec-fn tasks/release}
+         serve   {:exec-fn tasks/serve}
+         plan    {:exec-fn tasks/plan}
+         clean   {:exec-fn tasks/clean}}}

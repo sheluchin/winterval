@@ -1,0 +1,15 @@
+{
+  "name": "winterval",
+  "private": true,
+  "scripts": {
+    "css": "tailwindcss -i css/app.css -o public/style.css --minify",
+    "css:watch": "tailwindcss -i css/app.css -o public/style.css --watch",
+    "dev": "npm run css && (npm run css:watch & shadow-cljs watch app)",
+    "release": "npm run css && shadow-cljs release app"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "shadow-cljs": "3.5.14",
+    "tailwindcss": "^4.3.5"
+  }
+}

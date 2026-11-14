@@ -1,0 +1,27 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "./theme.css";
+@source "../src";
+
+/* app tokens: amber focus ring / accent for the gym-at-night look */
+.dark { --ring: oklch(0.77 0.16 70); }
+body { -webkit-tap-highlight-color: transparent; }
+
+/* Chart + calendar ink (dataviz reference palette; Done = categorical slot 1).
+   Dark steps validated against the dark card (#171717): all checks pass. */
+:root {
+  --viz-done: #2a78d6;
+  --viz-planned: #c3c2b7;
+  --viz-grid: #e1e0d9;
+  --viz-label: #898781;
+  --viz-strong: #0b0b0b;
+}
+.dark {
+  --viz-done: #3987e5;
+  --viz-planned: #5c5b57;
+  --viz-grid: #2c2c2a;
+  --viz-label: #898781;
+  --viz-strong: #f0efec;
+}

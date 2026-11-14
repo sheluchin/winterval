@@ -1,0 +1,103 @@
+(ns winterval.guide
+  "The in-app guide, as data. Words and marks come from winterval.vocab, so
+  renames flow through; guide_test fails when a tab, outcome, calendar mark or
+  shortcut has no explanation here.
+
+  KEEP THIS CURRENT: any change to what a user sees or does (a new button,
+  screen, rule or setting) updates `sections` in the same change."
+  (:require [clojure.string :as str]
+            [com.fulcrologic.guardrails.malli.core :refer [>defn =>]]
+            [winterval.vocab :as v]))
+
+(>defn tab-label
+  "The tab bar's word for tab `k`; nil for a screen that isn't a tab."
+  [k]
+  [:keyword => [:maybe :string]]
+  (some (fn [[t label]] (when (= t k) label)) v/tabs))
+
+(>defn outcome-term
+  "\"✓ Done\": mark and word, as on the buttons."
+  [o]
+  [:keyword => :string]
+  (let [{:keys [mark label]} (v/outcomes o)] (str mark " " label)))
+
+(>defn cal-term
+  "\"· Planned\": a calendar mark and its legend word."
+  [k]
+  [:keyword => :string]
+  (let [{:keys [mark label]} (v/cal-marks k)] (str mark " " label)))
+
+(def quickstart
+  "What the ? screen leads with: one short line per step, readable at a
+  glance mid-workout. `sections` below is the full guide, folded under it."
+  ["First: Plan → Change plan. Pick lifts, bells, days."
+   "Today shows your next session. Work top to bottom."
+   "Tap Start timer. Ticks count you in; go on the beep."
+   ;; non-breaking space: the mark never wraps away from its word
+   (str "Finished the lift? Tap " (str/replace (outcome-term :done) " " " ") ".")
+   "Did fewer or more sets? Tap − or + to match."
+   "Wrong tap? ↶ at the top takes it back."
+   "Missed a day? Just do it today."])
+
+(def sections
+  "The full guide, in order. :tab ties a section to the tab it explains."
+  [{:id    :idea
+    :title "The idea"
+    :items ["Pick 1 to 3 kettlebell lifts, each with a light and a heavy bell. Day A trains lift 1 heavy and lift 2 light; Day B swaps them."
+            "Light days grow a little each time you log them Done. Heavy days stay below that week's light work, so they feel crisp."
+            "Each lift is a main exercise and a variation: a swing can be two-hand, one-arm, hand-to-hand or double; a press can be strict, push press, bottoms-up and more."
+            "Ballistic lifts (swings, cleans, snatches) add sets done every minute on the minute. Grinds (presses, squats, deadlifts, rows, get-ups) add ladders or sets with rest."
+            "When the light work reaches its top, the cycle is complete: the heavy bell becomes your new light bell."]}
+   {:id    :today
+    :tab   :today
+    :title (tab-label :today)
+    :items ["Work through the cards top to bottom. Each card says the bell, the sets and how to do them."
+            "Start timer runs the sets for you: a set at the top of each minute, or your rest between ladders. It counts down 5 seconds with low ticks, then beeps: go."
+            "The last 5 seconds of every timed minute or rest tick with a higher sound before the next beep, so you can get set without watching the screen. Sound and vibration can be turned off in Settings."
+            (str "Then tap " (outcome-term :done) ". Sets done starts at the planned sets; adjust it with − and + to what you actually did.")
+            (str "The planned sets or more moves that lift forward next time. Fewer makes it " (outcome-term :partial)
+                 ": next time repeats the same step. Stopping short isn't failing; the sets you did still count.")
+            "The sets you log count in your history and charts. Tap the other button to take a tap back."
+            "Missed a day? Nothing is skipped: the missed session waits on Today, marked with the day it was planned for, and the later sessions move with it."
+            "Each logged lift has a note field for anything worth remembering: grip, form, how it felt. It saves when you leave the field; clear it to remove the note. Notes show in Plan and History."
+            "Logged a lift by mistake? Tap Undo on its card to reopen it."
+            "After the last lift you get a summary of the session and the day of the next one."]}
+   {:id    :plan
+    :tab   :plan
+    :title (tab-label :plan)
+    :items ["Your plan shows its lifts, their light and heavy bells, and your two training days."
+            "Change plan lets you pick other lifts (an exercise, then its variation), bells or days at any time. New lifts or bells start a new plan today; changing only the days keeps your progress."
+            "Sessions lists every remaining session with its date. Logged lifts show their result; the rest assume Done, so a Partial lift or a missed day moves later sessions back."
+            "Work over time puts every plan on one chart: kg moved per week, blue done and grey still planned. A dashed line marks each new plan, the amber line today. Tap a week for its numbers."
+            "Plan history keeps every earlier plan with its dates, lifts and logged lifts, newest first."]}
+   {:id    :progress
+    :tab   :log
+    :title (tab-label :log)
+    :items ["The tiles show the week you're in, sessions done, and the projected finish date, with how many days it has slipped."
+            (str "The calendar marks each training day: " (cal-term :done) ", " (cal-term :partial)
+                 " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
+                 " for what's ahead. Today has an amber ring. Tap a day to see its lifts.")
+            "Reps per week: blue is done, grey is still planned. Tap a week for its numbers."
+            "History lists every logged lift, newest first."]}
+   {:id    :settings
+    :tab   :settings
+    :title (tab-label :settings)
+    :items ["Bells you own: the plan editor offers these."
+            "Rest between sets for each lift, and timer beep and vibration."
+            "Backup and restore: copy your data somewhere safe, or paste a backup back in. Your data lives only on this phone."
+            "Reset everything starts over; the ↶ button in the top bar can still take it back."]}
+   {:id    :undo
+    :title "Undo"
+    :items ["The ↶ button in the top bar takes back the last change of any kind: a log, a run of set adjustments on one lift, a setting, a new plan."
+            "Other changes also show a short message with its own Undo."]}])
+
+(def shortcut-intro "With a keyboard:")
+
+(>defn text
+  "Every word the guide shows, for searching and tests."
+  []
+  [=> :string]
+  (str/join "\n" (concat quickstart
+                         (mapcat (fn [s] (cons (:title s) (:items s))) sections)
+                         [shortcut-intro]
+                         (map (fn [[k what]] (str k " " what)) v/shortcuts))))

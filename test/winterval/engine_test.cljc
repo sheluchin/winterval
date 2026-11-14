@@ -1,0 +1,680 @@
+(ns winterval.engine-test
+  (:require [fulcro-spec.core :refer [specification behavior component assertions =>]]
+            [winterval.engine :as sut]
+            [winterval.model :as model]))
+
+;; --- Fixtures ----------------------------------------------------------------
+
+(def cyc model/swing+cp-cycle)
+(def ex model/exercises)
+(def swing-light (get-in cyc [:cycle/tracks :swing-light]))
+(def swing-heavy (get-in cyc [:cycle/tracks :swing-heavy]))
+(def cp-light (get-in cyc [:cycle/tracks :cp-light]))
+
+(def volume {:scheme/type :volume :scheme/rungs [10] :scheme/max-sets 3})
+(def ladder {:scheme/type :ladder :scheme/start-top 3 :scheme/max-top 5 :scheme/max-ladders 5})
+(def density {:scheme/type :density :scheme/volume 100 :scheme/from-reps 5 :scheme/to-reps 10})
+
+(defn rx [kg sets rungs timing]
+  {:rx/exercise :kb/swing :rx/kg kg :rx/sets sets :rx/rungs rungs :rx/timing timing})
+
+(defn entry
+  "A log entry; a :partial one logs one set fewer than prescribed, as the
+  app does when Sets done is lowered."
+  [session track r outcome]
+  (cond-> {:log/date "2026-11-16" :log/session session :log/track track :log/rx r :log/outcome outcome}
+    (= :partial outcome) (assoc :log/sets (dec (:rx/sets r)))))
+
+(defn log-session
+  "Log every open slot of the session in progress; outcome per track, default :done."
+  [log outcomes]
+  (let [{:keys [session slots]} (sut/today cyc ex log)]
+    (into log (for [{:keys [track rx]} slots]
+                (entry session (:track/id track) rx (get outcomes (:track/id track) :done))))))
+
+(defn fmt-week [{:keys [days]}] (mapv #(mapv sut/fmt-rx (:rx %)) days))
+
+;; --- Arithmetic --------------------------------------------------------------
+
+(specification {:covers {`winterval.engine/reps-per-side "50738f"}} "reps-per-side"
+  (assertions
+    "multiplies sets by reps per set"
+    (sut/reps-per-side {:sets 4 :rungs [10]}) => 40
+    "sums the rungs of a ladder"
+    (sut/reps-per-side {:sets 3 :rungs [3 2 1]}) => 18))
+
+(specification {:covers {`winterval.engine/total-reps "44fbb4,ba7526"}} "total-reps"
+  (assertions
+    "counts bilateral reps once"
+    (sut/total-reps :bilateral {:sets 2 :rungs [10]}) => 20
+    "counts alternating reps for both sides"
+    (sut/total-reps :alternating {:sets 2 :rungs [10]}) => 40))
+
+(specification {:covers {`winterval.engine/work-kg "5d1202,d2077f"}} "work-kg"
+  (assertions
+    "multiplies bell weight by total reps"
+    (sut/work-kg :alternating 16 {:sets 3 :rungs [3 2 1]}) => 576))
+
+;; --- Schemes -----------------------------------------------------------------
+
+(specification {:covers {`winterval.engine/shapes "b9407e,966743" `winterval.engine/-shapes "4580e9" `winterval.engine/ceil-div "a06361" `winterval.engine/ladder "3b0042"}} "shapes"
+  (component "volume scheme"
+    (assertions
+      "adds one set per step at fixed rungs, from 1 to max-sets"
+      (sut/shapes volume) => [{:sets 1 :rungs [10]} {:sets 2 :rungs [10]} {:sets 3 :rungs [10]}]))
+  (component "ladder scheme"
+    (let [s (sut/shapes ladder)]
+      (assertions
+        "starts with 1 ladder at the start top"
+        (first s) => {:sets 1 :rungs [3 2 1]}
+        "adds ladders up to max-ladders before adding a rung"
+        (nth s 4) => {:sets 5 :rungs [3 2 1]}
+        "after a new rung, starts at the ladder count that keeps volume (30 / 10 = 3)"
+        (nth s 5) => {:sets 3 :rungs [4 3 2 1]}
+        "rounds that ladder count up (50 / 15 -> 4)"
+        (nth s 8) => {:sets 4 :rungs [5 4 3 2 1]}
+        "stops at max-top with max-ladders"
+        (last s) => {:sets 5 :rungs [5 4 3 2 1]})))
+  (component "density scheme"
+    (assertions
+      "adds a rep per set and cuts sets to floor(volume / reps)"
+      (map (juxt :sets (comp first :rungs)) (sut/shapes density))
+      => [[20 5] [16 6] [14 7] [12 8] [11 9] [10 10]])))
+
+;; --- Track helpers -----------------------------------------------------------
+
+(specification {:covers {`winterval.engine/track "6f585b"}} "track"
+  (assertions
+    "returns the track with that id"
+    (:track/kg (sut/track cyc :cp-light)) => 16
+    "returns nil for an unknown id"
+    (sut/track cyc :nope) => nil))
+
+(specification {:covers {`winterval.engine/sided "3e1ed4"}} "sided"
+  (assertions
+    "reads sidedness from the track's exercise"
+    (sut/sided ex swing-light) => :bilateral
+    (sut/sided ex cp-light) => :alternating))
+
+(specification {:covers {`winterval.engine/light-index "096598,675df0" `winterval.engine/index-of "978b9a"}} "light-index"
+  (assertions
+    "starts at the start shape (4 sets is index 3)"
+    (sut/light-index swing-light 0) => 3
+    "moves `every` steps per completed session"
+    (sut/light-index swing-light 2) => 7
+    "holds at the last shape"
+    (sut/light-index swing-light 10) => 9))
+
+(specification {:covers {`winterval.engine/heavy-fit "140268,3ea4ab"}} "heavy-fit"
+  (assertions
+    "picks the largest shape whose work is below the cap (24 kg x 20 = 480 < 640)"
+    (sut/heavy-fit swing-heavy :bilateral 640) => 1
+    "excludes a shape whose work equals the cap (24 x 30 = 720)"
+    (sut/heavy-fit swing-heavy :bilateral 720) => 1
+    "falls back to the first shape when nothing fits"
+    (sut/heavy-fit swing-heavy :bilateral 100) => 0))
+
+(specification {:covers {`winterval.engine/->rx "724cfb"}} "->rx"
+  (let [r (sut/->rx cp-light {:sets 3 :rungs [3 2 1]})]
+    (assertions
+      "takes exercise, bell and timing from the track"
+      ((juxt :rx/exercise :rx/kg :rx/timing) r) => [:kb/clean-press 16 model/rest-60]
+      "takes sets and rungs from the shape"
+      ((juxt :rx/sets :rx/rungs) r) => [3 [3 2 1]])))
+
+(specification {:covers {`winterval.engine/rx-shape "a177ba"}} "rx-shape"
+  (assertions
+    "keeps only sets and rungs"
+    (sut/rx-shape (rx 16 4 [10] model/emom)) => {:sets 4 :rungs [10]}))
+
+;; --- Live state --------------------------------------------------------------
+
+(specification {:covers {`winterval.engine/current-shape "ea39f2,294d7b" `winterval.engine/track-log "cc70ae" `winterval.engine/n-done "a08b15,7637fe" `winterval.engine/light-this-week "f469ef,e2cd1c"}} "current-shape"
+  (component "light (walking) track"
+    (assertions
+      "starts at its start shape"
+      (sut/current-shape cyc ex [] :swing-light) => {:sets 4 :rungs [10]}
+      "advances after a done session"
+      (sut/current-shape cyc ex (-> [] (log-session {}) (log-session {})) :swing-light)
+      => {:sets 6 :rungs [10]}
+      "repeats after a partial session"
+      (sut/current-shape cyc ex (-> [] (log-session {}) (log-session {:swing-light :partial}))
+                         :swing-light)
+      => {:sets 4 :rungs [10]}))
+  (component "heavy (derived) track"
+    (assertions
+      "stays below this week's upcoming light session (light 16 x 40 = 640)"
+      (sut/current-shape cyc ex [] :swing-heavy) => {:sets 2 :rungs [10]}
+      "uses the light session already logged this week, not next week's"
+      (sut/current-shape cyc ex (log-session [] {}) :cp-heavy) => {:sets 1 :rungs [3 2 1]}
+      "repeats its last shape after a partial session"
+      (let [log (-> [] (log-session {:swing-heavy :partial}) (log-session {}))]
+        (sut/current-shape cyc ex log :swing-heavy))
+      => {:sets 2 :rungs [10]}
+      "never goes below its last done shape"
+      (let [big  (rx 24 5 [10] model/emom)
+            log  [(entry 0 :swing-heavy big :done)]]
+        (sut/current-shape cyc ex log :swing-heavy))
+      => {:sets 5 :rungs [10]})))
+
+(specification {:covers {`winterval.engine/current-session "eb5fe3"}} "current-session"
+  (let [first-slot (-> (sut/today cyc ex []) :slots first)]
+    (assertions
+      "is 0 with an empty log"
+      (sut/current-session cyc []) => 0
+      "stays on a session that still has open slots"
+      (sut/current-session cyc [(entry 0 :swing-heavy (:rx first-slot) :done)]) => 0
+      "moves on once every slot of the session is logged"
+      (sut/current-session cyc (log-session [] {})) => 1)))
+
+(specification {:covers {`winterval.engine/unlog "fde26a"}} "unlog"
+  (let [log  (log-session [] {})
+        swing (first log)]
+    (assertions
+      "removes the track's entry in that session"
+      (mapv :log/track (sut/unlog log 0 :swing-heavy)) => [:cp-light]
+      "keeps entries of the same track in other sessions"
+      (count (sut/unlog (conj log (assoc swing :log/session 2)) 0 :swing-heavy)) => 2
+      "returns the log unchanged when there is no such entry"
+      (sut/unlog log 1 :swing-heavy) => log
+      "reopens the session, so today returns to it with that slot open"
+      (let [t (sut/today cyc ex (sut/unlog log 0 :swing-heavy))]
+        [(:session t) (:entry (first (:slots t)))]) => [0 nil])))
+
+(specification {:covers {`winterval.engine/today "d29882,d4ff9b"}} "today"
+  (let [t0 (sut/today cyc ex [])
+        t1 (sut/today cyc ex (log-session [] {}))
+        t2 (sut/today cyc ex (log-session (log-session [] {}) {}))
+        ;; day B half done: light swing logged Done at 4 x 10, which moves the
+        ;; track's current prescription on to 6 x 10
+        half (let [log (log-session [] {})
+                   s   (first (:slots (sut/today cyc ex log)))]
+               (sut/today cyc ex (conj log (entry 1 :swing-light (:rx s) :done))))]
+    (assertions
+      "starts on week 1, day A"
+      ((juxt :session :week (comp :day/label :day)) t0) => [0 1 "A"]
+      "has one slot per track of the day, in order"
+      (mapv (comp :track/id :track) (:slots t0)) => [:swing-heavy :cp-light]
+      "unlogged slots have no entry and the current prescription"
+      ((juxt :entry (comp sut/fmt-rx :rx)) (first (:slots t0))) => [nil "24 kg  2 × 10"]
+      "a logged slot shows its entry and the prescription it was logged with"
+      ((juxt (comp :log/outcome :entry) (comp sut/fmt-rx :rx)) (first (:slots half)))
+      => [:done "16 kg  4 × 10"]
+      "rotates to the next day"
+      (get-in t1 [:day :day/label]) => "B"
+      "counts weeks from the day rotation"
+      (:week t2) => 2)))
+
+(specification {:covers {`winterval.engine/cycle-complete? "1880fe,723e7a"}} "cycle-complete?"
+  (let [top-cp    (rx 16 5 [5 4 3 2 1] model/rest-60)
+        top-swing (rx 16 10 [10] model/emom)]
+    (assertions
+      "is false with no sessions"
+      (sut/cycle-complete? cyc []) => false
+      "is false until every light track is done at its top shape"
+      (sut/cycle-complete? cyc [(entry 0 :swing-light top-swing :done)]) => false
+      "is true when every light track is done at its top shape"
+      (sut/cycle-complete? cyc [(entry 0 :swing-light top-swing :done)
+                                (entry 1 :cp-light top-cp :done)]) => true
+      "doesn't count a partial session at the top"
+      (sut/cycle-complete? cyc [(entry 0 :swing-light top-swing :done)
+                                (entry 1 :cp-light top-cp :partial)]) => false)))
+
+(specification {:covers {`winterval.engine/plan "52fbe8,0b899f"}} "plan"
+  (let [p (sut/plan cyc ex)]
+    (assertions
+      "runs until the light tracks top out (8 weeks for 16/24)"
+      (count p) => 8
+      "numbers weeks from 1"
+      (mapv :week p) => [1 2 3 4 5 6 7 8]
+      "week 1 starts every track at its start"
+      (fmt-week (first p)) => [["24 kg  2 × 10" "16 kg  3 × (3-2-1)"]
+                               ["16 kg  4 × 10" "24 kg  1 × (3-2-1)"]]
+      "week 8 ends with light C&P at the top and swings holding at 10 x 10"
+      (fmt-week (last p)) => [["24 kg  6 × 10" "16 kg  5 × (5-4-3-2-1)"]
+                              ["16 kg  10 × 10" "24 kg  4 × (4-3-2-1)"]])))
+
+;; --- Cycle completion --------------------------------------------------------
+
+(specification {:covers {`winterval.engine/promote "4428f4"}} "promote"
+  (let [p (sut/promote cyc [16 24 32 40])]
+    (assertions
+      "moves each heavy bell to its light track"
+      (get-in p [:cycle/tracks :swing-light :track/kg]) => 24
+      "gives the heavy track the next bell up, not the heaviest"
+      (get-in p [:cycle/tracks :swing-heavy :track/kg]) => 32
+      "returns nil when a heavy track has no heavier bell"
+      (sut/promote cyc [16 24]) => nil)))
+
+;; --- Words -------------------------------------------------------------------
+
+(specification {:covers {`winterval.engine/fmt-shape "d56ec7"}} "fmt-shape"
+  (assertions
+    "writes single-rung sets plainly"
+    (sut/fmt-shape {:sets 2 :rungs [10]}) => "2 × 10"
+    "writes ladders in parentheses"
+    (sut/fmt-shape {:sets 3 :rungs [3 2 1]}) => "3 × (3-2-1)"))
+
+(specification {:covers {`winterval.engine/fmt-rx "087114,6257f7"}} "fmt-rx"
+  (assertions
+    "puts the bell weight before the shape"
+    (sut/fmt-rx (rx 16 2 [10] model/emom)) => "16 kg  2 × 10"))
+
+(specification {:covers {`winterval.engine/describe "c5fc2d,2e35b7" `winterval.engine/plural "88e574"}} "describe"
+  (assertions
+    "explains EMOM sets"
+    (sut/describe :bilateral (rx 16 2 [10] model/emom))
+    => "2 sets of 10. Start a set at the top of each minute; rest for whatever is left of it."
+    "spells out every rung of a ladder, left then right"
+    (sut/describe :alternating (rx 16 3 [3 2 1] model/rest-60))
+    => (str "3 ladders of 3-2-1: 3 left, 3 right, 2 left, 2 right, 1 left, 1 right, "
+            "without putting the bell down. Rest 60 s after each ladder.")
+    "counts plain reps on each rung of a two-handed ladder"
+    (sut/describe :bilateral (rx 20 2 [3 2 1] model/rest-60))
+    => (str "2 ladders of 3-2-1: 3 reps, 2 reps, 1 rep, "
+            "without putting the bell down. Rest 60 s after each ladder.")
+    "says 'per side' and 'set' for alternating single-rung work"
+    (sut/describe :alternating (rx 16 4 [5] model/rest-60))
+    => "4 sets of 5 per side. Rest 60 s after each set."
+    "uses the singular for one set"
+    (sut/describe :bilateral (rx 16 1 [10] {:timing/type :continuous}))
+    => "1 set of 10. Keep moving, no rest."))
+
+(specification {:covers {`winterval.engine/next-step "fa5fcf,d4ff9b"}} "next-step"
+  (let [failed (log-session [] {:cp-light :partial})
+        done2  (-> [] (log-session {}) (log-session {}))
+        ;; four done light swing sessions: 4, 6, 8, 10 sets -> at the top
+        top    (vec (map-indexed (fn [i sets] (entry (inc (* 2 i)) :swing-light
+                                                    (rx 16 sets [10] model/emom) :done))
+                                 [4 6 8 10]))]
+    (assertions
+      "reports :repeat with the same prescription after a non-done session"
+      ((juxt :kind (comp sut/fmt-rx :rx)) (sut/next-step cyc ex failed :cp-light))
+      => [:repeat "16 kg  3 × (3-2-1)"]
+      "reports :follows-light for a done heavy session"
+      (:kind (sut/next-step cyc ex failed :swing-heavy)) => :follows-light
+      "reports :advance with the next prescription for a light track that moved"
+      ((juxt :kind (comp sut/fmt-rx :rx)) (sut/next-step cyc ex done2 :swing-light))
+      => [:advance "16 kg  6 × 10"]
+      "reports :hold for a light track already at its top"
+      (:kind (sut/next-step cyc ex top :swing-light)) => :hold)))
+
+;; --- Calendar dates ----------------------------------------------------------
+
+(specification {:covers {`winterval.engine/date->day "e18595"}} "date->day"
+  (assertions
+    "counts days from 1970-01-01"
+    (sut/date->day "1970-01-01") => 0
+    (sut/date->day "2026-11-12") => 20769
+    "includes Feb 29 in leap years"
+    (- (sut/date->day "2024-03-01") (sut/date->day "2024-02-28")) => 2
+    "skips Feb 29 in common years"
+    (- (sut/date->day "2026-03-01") (sut/date->day "2026-02-28")) => 1
+    "crosses year ends"
+    (- (sut/date->day "2027-01-01") (sut/date->day "2026-12-31")) => 1))
+
+(specification {:covers {`winterval.engine/day->date "eb656c,abdd3d"
+                         `winterval.engine/pad2      "41894d"}} "day->date"
+  (assertions
+    "formats day 0 as 1970-01-01"
+    (sut/day->date 0) => "1970-01-01"
+    "zero-pads month and day"
+    (sut/day->date (sut/date->day "2027-01-04")) => "2027-01-04"
+    "returns Feb 29 in a leap year"
+    (sut/day->date (inc (sut/date->day "2024-02-28"))) => "2024-02-29"
+    "round-trips every week from 1970 to 2189"
+    (every? #(= % (sut/date->day (sut/day->date %))) (range 0 80000 7)) => true))
+
+(specification {:covers {`winterval.engine/weekday "b6fda9,b8506f"}} "weekday"
+  (assertions
+    "1970-01-01 was a Thursday"
+    (sut/weekday 0) => :thu
+    "2026-11-16 is a Monday"
+    (sut/weekday (sut/date->day "2026-11-16")) => :mon
+    "repeats every 7 days"
+    (sut/weekday (+ 7 (sut/date->day "2026-11-16"))) => :mon))
+
+(specification {:covers {`winterval.engine/next-on "6693db,16ef72"}} "next-on"
+  (let [thu (sut/date->day "2026-11-12")]
+    (assertions
+      "is the same day when it already falls on the weekday"
+      (sut/next-on thu :thu) => thu
+      "moves forward within the week"
+      (sut/day->date (sut/next-on thu :sat)) => "2026-11-14"
+      "wraps into next week"
+      (sut/day->date (sut/next-on thu :mon)) => "2026-11-16")))
+
+;; --- Calendar: the cycle on real dates ---------------------------------------
+
+(defn- rows [sched] (mapv (juxt :date :projected? #(mapv :outcome (:slots %))) sched))
+
+(specification {:covers {`winterval.engine/schedule   "6f6ffa,4d6260"
+                         `winterval.engine/session-of "e477a6"}} "schedule"
+  (behavior "with nothing logged"
+    (let [s (sut/schedule cyc ex [] "2026-11-12")]
+      (assertions
+        "puts the first session on its next weekday from today"
+        (mapv (juxt :session :day :date) (take 2 s)) => [[0 "A" "2026-11-16"] [1 "B" "2026-11-19"]]
+        "numbers the weeks from 1"
+        (mapv :week (take 3 s)) => [1 1 2]
+        "marks every session projected"
+        (every? :projected? s) => true
+        "ends at the session that completes the cycle"
+        [(count s) (:date (peek s))] => [15 "2027-01-04"]
+        "starts from today when the weekday has already passed"
+        (:date (first (sut/schedule cyc ex [] "2026-11-17"))) => "2026-11-23")))
+  (behavior "with sessions logged"
+    (assertions
+      "keeps logged sessions on their logged date with their outcomes"
+      (rows (take 2 (sut/schedule cyc ex (log-session [] {}) "2026-11-16")))
+      => [["2026-11-16" false [:done :done]] ["2026-11-19" true [nil nil]]]
+      "dates a half-logged session by its entry and leaves the open slot empty"
+      (first (rows (sut/schedule cyc ex [(first (log-session [] {}))] "2026-11-18")))
+      => ["2026-11-16" false [:done nil]]
+      "projects after the last logged date, not before it"
+      (:date (second (sut/schedule cyc ex (log-session [] {}) "2026-11-10"))) => "2026-11-19"
+      "adds sessions when a lift falls short"
+      (> (count (sut/schedule cyc ex (log-session [] {:cp-light :partial}) "2026-11-16")) 15) => true)))
+
+(specification {:covers {`winterval.engine/progress "8600ae"}} "progress"
+  (let [l0 (log-session [] {})]
+    (assertions
+      "counts fully logged sessions"
+      (:done (sut/progress (sut/schedule cyc ex l0 "2026-11-16"))) => 1
+      "does not count a half-logged session"
+      (:done (sut/progress (sut/schedule cyc ex [(first l0)] "2026-11-16"))) => 0
+      "the week in progress is the first week with an open slot"
+      (:week (sut/progress (sut/schedule cyc ex (log-session l0 {}) "2026-11-19"))) => 2
+      "total, weeks and finish come from the whole schedule"
+      (select-keys (sut/progress (sut/schedule cyc ex [] "2026-11-12")) [:total :weeks :finish])
+      => {:total 15 :weeks 8 :finish "2027-01-04"}
+      "an empty schedule is week 1 with no finish date"
+      (sut/progress []) => {:done 0 :total 0 :week 1 :weeks 0 :finish nil})))
+
+(specification {:covers {`winterval.engine/weekly-reps "ba12b3,0ae377"}} "weekly-reps"
+  (let [wk1 (fn [log ex-id] (first (sut/weekly-reps ex (sut/schedule cyc ex log "2026-11-16") ex-id)))]
+    (assertions
+      "sums planned reps of both days in the week"
+      (wk1 [] :kb/swing) => {:week 1 :done 0 :planned 60}
+      "moves Done slots from planned to done"
+      (wk1 (log-session [] {}) :kb/swing) => {:week 1 :done 20 :planned 40}
+      "counts the sets done on a Partial lift"
+      (wk1 (log-session [] {:swing-heavy :partial}) :kb/swing) => {:week 1 :done 10 :planned 40}
+      "counts nothing for a lift logged with 0 sets"
+      (wk1 (sut/adjust-sets (log-session [] {}) 0 :swing-heavy -2) :kb/swing) => {:week 1 :done 0 :planned 40}
+      "counts alternating lifts on both sides, and only the asked exercise"
+      (wk1 [] :kb/clean-press) => {:week 1 :done 0 :planned 48}
+      "counts adjusted sets as done, up or down"
+      (wk1 (sut/adjust-sets (log-session [] {}) 0 :swing-heavy 2) :kb/swing) => {:week 1 :done 40 :planned 40}
+      (wk1 (sut/adjust-sets (log-session [] {}) 0 :swing-heavy -1) :kb/swing) => {:week 1 :done 10 :planned 40}
+      "returns one row per week"
+      (mapv :week (sut/weekly-reps ex (sut/schedule cyc ex [] "2026-11-16") :kb/swing)) => [1 2 3 4 5 6 7 8])))
+
+;; --- Plan setup --------------------------------------------------------------
+
+(def snatch+squat
+  {:setup/lifts [{:lift/exercise :kb/snatch :lift/light-kg 16 :lift/heavy-kg 20}
+                 {:lift/exercise :kb/goblet-squat :lift/light-kg 20 :lift/heavy-kg 28}]
+   :setup/days  [:tue :sat]})
+
+(defn- logged-athlete
+  "The example athlete with session 0 logged on 2026-11-16."
+  []
+  (assoc model/athlete :athlete/log (log-session [] {})))
+
+(specification {:covers {`winterval.engine/build-cycle "c255cb,d62ae6"
+                         `winterval.engine/track-id    "efa039"}} "build-cycle"
+  (let [c (sut/build-cycle ex snatch+squat)]
+    (assertions
+      "makes a light and a heavy track per lift"
+      (set (keys (:cycle/tracks c))) => #{:snatch-light :snatch-heavy :goblet-squat-light :goblet-squat-heavy}
+      "puts lift 1 heavy and lift 2 light on Day A, and swaps them on Day B"
+      (mapv :day/slots (:cycle/week c)) => [[:snatch-heavy :goblet-squat-light] [:snatch-light :goblet-squat-heavy]]
+      "uses the setup's days"
+      (mapv :day/weekday (:cycle/week c)) => [:tue :sat]
+      "uses the setup's bells"
+      (mapv #(get-in c [:cycle/tracks % :track/kg]) [:snatch-light :snatch-heavy]) => [16 20]
+      "starts the light track at the lift's default start"
+      (get-in c [:cycle/tracks :snatch-light :track/advance :advance/start]) => {:sets 4 :rungs [5]}
+      "keeps each heavy track below its own light track"
+      (get-in c [:cycle/tracks :goblet-squat-heavy :track/advance]) => {:advance/type :below :advance/track :goblet-squat-light}
+      "with three lifts, lift 3 is heavy on Day A again"
+      (-> (sut/build-cycle ex (update snatch+squat :setup/lifts conj
+                                      {:lift/exercise :kb/get-up :lift/light-kg 12 :lift/heavy-kg 16}))
+          :cycle/week first :day/slots peek) => :get-up-heavy
+      "with one lift, Day A is heavy and Day B light"
+      (mapv :day/slots (:cycle/week (sut/build-cycle ex (update snatch+squat :setup/lifts subvec 0 1))))
+      => [[:snatch-heavy] [:snatch-light]])))
+
+(specification {:covers {`winterval.engine/cycle-setup "23d47b,5d9d4f"}} "cycle-setup"
+  (assertions
+    "reads lifts in Day A order with their light and heavy bells, and the days"
+    (sut/cycle-setup cyc)
+    => {:setup/lifts [{:lift/exercise :kb/swing :lift/light-kg 16 :lift/heavy-kg 24}
+                      {:lift/exercise :kb/clean-press :lift/light-kg 16 :lift/heavy-kg 24}]
+        :setup/days  [:mon :thu]}
+    "round-trips a built cycle"
+    (sut/cycle-setup (sut/build-cycle ex snatch+squat)) => snatch+squat))
+
+(specification {:covers {`winterval.engine/setup-errors "470f61"}} "setup-errors"
+  (let [lift (fn [id l h] {:lift/exercise id :lift/light-kg l :lift/heavy-kg h})
+        errs (fn [lifts days] (sut/setup-errors ex {:setup/lifts lifts :setup/days days}))]
+    (assertions
+      "is empty for a good setup"
+      (sut/setup-errors ex snatch+squat) => []
+      "asks for at least one lift"
+      (errs [] [:mon :thu]) => ["Pick at least one lift."]
+      "caps a plan at three lifts"
+      (count (errs (mapv #(lift % 16 24) [:kb/swing :kb/press :kb/row :kb/get-up]) [:mon :thu])) => 1
+      "names a lift that appears twice"
+      (errs [(lift :kb/press 12 16) (lift :kb/press 16 20)] [:mon :thu])
+      => ["Press is in the plan twice. Pick a different lift for one of them."]
+      "needs the heavy bell heavier than the light one"
+      (errs [(lift :kb/row 24 24)] [:mon :thu])
+      => ["Row: the heavy bell (24 kg) must be heavier than the light bell (24 kg)."]
+      "needs two different days"
+      (errs [(lift :kb/row 16 24)] [:mon :mon]) => ["Day A and Day B need different days."])))
+
+(specification {:covers {`winterval.engine/change-plan "2da0ba,61ede8"}} "change-plan"
+  (let [a       (logged-athlete)
+        cur     (sut/cycle-setup cyc)
+        changed (sut/change-plan ex a snatch+squat "2026-11-20")]
+    (assertions
+      "does nothing when the setup is unchanged"
+      (sut/change-plan ex a cur "2026-11-20") => {:athlete a :kind :same}
+      "keeps the plan and its log when only the days change"
+      (let [{a' :athlete k :kind} (sut/change-plan ex a (assoc cur :setup/days [:tue :fri]) "2026-11-20")]
+        [k (mapv :day/weekday (:cycle/week (:athlete/cycle a'))) (= (:athlete/log a) (:athlete/log a'))])
+      => [:days [:tue :fri] true]
+      "starts a new plan with an empty log when lifts or bells change"
+      [(:kind changed) (:athlete/cycle (:athlete changed)) (:athlete/log (:athlete changed))]
+      => [:new (sut/build-cycle ex snatch+squat) []]
+      "moves the old plan and its log to history with the end date"
+      (peek (:athlete/history (:athlete changed)))
+      => {:cycle cyc :log (:athlete/log a) :ended "2026-11-20" :reason :changed}
+      "replaces an unstarted plan without adding history"
+      (:athlete/history (:athlete (sut/change-plan ex model/athlete snatch+squat "2026-11-20"))) => [])))
+
+(specification {:covers {`winterval.engine/plan-timeline "b07363,2b0dcf"
+                         `winterval.engine/plan-row      "5ac6c6,07716d"}} "plan-timeline"
+  (let [a  (:athlete (sut/change-plan ex (logged-athlete) snatch+squat "2026-11-20"))
+        tl (sut/plan-timeline ex a "2026-11-21")]
+    (assertions
+      "lists the current plan first, then history newest first"
+      (mapv :current? tl) => [true false]
+      "describes each plan by its setup"
+      (mapv (comp :lift/exercise first :setup/lifts :setup) tl) => [:kb/snatch :kb/swing]
+      "dates a past plan from its first logged lift to its end"
+      (select-keys (second tl) [:started :ended :reason]) => {:started "2026-11-16" :ended "2026-11-20" :reason :changed}
+      "leaves an unstarted current plan without dates"
+      (select-keys (first tl) [:started :ended]) => {:started nil :ended nil}
+      "counts fully logged sessions"
+      (mapv :sessions tl) => [0 1]
+      "orders several past plans newest first"
+      (let [a2 (-> a
+                   (assoc :athlete/log [(entry 0 :snatch-heavy
+                                               (:rx (first (:slots (sut/today (:athlete/cycle a) ex [])))) :done)])
+                   (#(:athlete (sut/change-plan ex % (sut/cycle-setup cyc) "2026-11-25"))))]
+        (mapv (comp :lift/exercise first :setup/lifts :setup) (sut/plan-timeline ex a2 "2026-11-26")))
+      => [:kb/swing :kb/snatch :kb/swing]
+      "ends an old entry without an end date at its last logged lift"
+      (:ended (second (sut/plan-timeline ex (update a :athlete/history (fn [h] (mapv #(dissoc % :ended :reason) h)))
+                                         "2026-11-21")))
+      => "2026-11-16")))
+
+(specification {:covers {`winterval.model/exercises "49f681"}} "exercise catalog"
+  (assertions
+    "every lift starts at a shape its scheme can reach"
+    (every? (fn [[_ e]] (some #{(get-in e [:exercise/program :program/start])}
+                              (sut/shapes (get-in e [:exercise/program :program/scheme]))))
+            ex) => true
+    "every lift can be put in a plan and its cycle completes"
+    (every? (fn [id] (seq (sut/plan (sut/build-cycle ex {:setup/lifts [{:lift/exercise id :lift/light-kg 12 :lift/heavy-kg 16}]
+                                                        :setup/days [:mon :thu]})
+                                    ex)))
+            model/exercise-order) => true
+    "the picker order lists every lift once"
+    (sort model/exercise-order) => (sort (keys ex))
+    "every variation belongs to one main exercise and takes its kind"
+    (every? (fn [[_ e]] (= (:exercise/kind e)
+                           (:family/kind (model/family-index (:exercise/family e)))))
+            ex) => true
+    "the main exercises are valid families with distinct ids"
+    [(winterval.malli-specs/validate :winterval.malli-specs/families model/families)
+     (apply distinct? (map :family/id model/families))] => [true true]
+    "keeps the ids saved plans and logs already use"
+    (every? ex [:kb/swing :kb/one-arm-swing :kb/clean :kb/snatch :kb/press :kb/clean-press
+                :kb/push-press :kb/front-squat :kb/goblet-squat :kb/deadlift :kb/row :kb/get-up])
+    => true
+    "the main variation of each exercise comes first"
+    (mapv (comp :exercise/id first :family/variations) model/families)
+    => [:kb/swing :kb/clean :kb/snatch :kb/press :kb/goblet-squat :kb/deadlift :kb/row :kb/get-up]))
+
+;; --- Missed days and extra sets ------------------------------------------------
+
+(specification {:covers {`winterval.engine/schedule   "6f6ffa,4d6260"
+                         `winterval.engine/sched-slot "f6f9cb"
+                         `winterval.engine/mark-late  "28e003,7960de"}} "schedule: missed days"
+  (let [l0 (log-session [] {})]   ; Day A done Mon 16 Nov; Day B is due Thu 19
+    (assertions
+      "moves a missed session to today, marked with the day it was due"
+      ((juxt :day :date :late-from) (second (sut/schedule cyc ex l0 "2026-11-20")))
+      => ["B" "2026-11-20" "2026-11-19"]
+      "keeps the sessions after it on their own weekdays"
+      ((juxt :day :date) (nth (sut/schedule cyc ex l0 "2026-11-20") 2)) => ["A" "2026-11-23"]
+      "puts only one session on today, even after two weeks off"
+      (mapv :date (take 3 (rest (sut/schedule cyc ex l0 "2026-11-30"))))
+      => ["2026-11-30" "2026-12-07" "2026-12-10"]
+      "keeps the missed mark once the late session is logged"
+      (:late-from (second (sut/schedule cyc ex (into l0 (map #(assoc % :log/date "2026-11-20"))
+                                                     (drop 2 (log-session l0 {})))
+                                        "2026-11-21")))
+      => "2026-11-19"
+      "doesn't count a session as late when the one before it was done on its weekday"
+      ;; Day A done on Thu 19 instead of Mon: Day B is next due Thu 26, so Fri 20 isn't late
+      (:late-from (second (sut/schedule cyc ex (mapv #(assoc % :log/date "2026-11-19") l0) "2026-11-20")))
+      => nil
+      "is not late on its own day"
+      (:late-from (second (sut/schedule cyc ex l0 "2026-11-19"))) => nil
+      "is never late before training starts"
+      (:late-from (first (sut/schedule cyc ex [] "2026-11-20"))) => nil
+      "never skips the missed session: Today still offers it"
+      (:day/label (:day (sut/today cyc ex l0))) => "B"
+      "carries adjusted sets from the log into the schedule"
+      (:sets (first (:slots (first (sut/schedule cyc ex (sut/adjust-sets l0 0 :swing-heavy 2) "2026-11-20")))))
+      => 4)))
+
+(specification {:covers {`winterval.engine/adjust-sets "3f4715,308958"
+                         `winterval.engine/sets-done   "ba1e6e"}} "adjust-sets"
+  ;; swing heavy in session 0 is prescribed 2 sets
+  (let [l0   (log-session [] {})
+        up   (sut/adjust-sets l0 0 :swing-heavy 2)
+        down (sut/adjust-sets l0 0 :swing-heavy -1)]
+    (assertions
+      "sets done are the prescription's until adjusted"
+      (sut/sets-done (first l0)) => 2
+      "adjusts up from the prescription, staying Done"
+      ((juxt sut/sets-done :log/outcome) (first up)) => [4 :done]
+      "fewer sets than prescribed makes the lift Partial"
+      ((juxt sut/sets-done :log/outcome) (first down)) => [1 :partial]
+      "back up to the prescription makes it Done again, as it was"
+      (sut/adjust-sets down 0 :swing-heavy 1) => l0
+      "goes down to 0 sets, never below"
+      (sut/sets-done (first (sut/adjust-sets l0 0 :swing-heavy -9))) => 0
+      "a lift adjusted below its prescription repeats the step next time"
+      (:kind (sut/next-step cyc ex (sut/adjust-sets l0 0 :cp-light -1) :cp-light)) => :repeat
+      "adjusting back to the prescription leaves the log as it was"
+      (sut/adjust-sets up 0 :swing-heavy -2) => l0
+      "leaves other entries alone"
+      (second up) => (second l0)
+      "touches only that session's entry for the lift"
+      (let [l3 (-> l0 (log-session {}) (log-session {}))]   ; swing-heavy in sessions 0 and 2
+        (sut/sets-done (first (sut/adjust-sets l3 2 :swing-heavy 3))))
+      => 2
+      "sets above the prescription don't change the next one"
+      (sut/today cyc ex up) => (sut/today cyc ex l0))))
+
+(specification {:covers {`winterval.engine/set-note "d9adfc,279da1"}} "set-note"
+  (let [l0 (log-session [] {})
+        n  (sut/set-note l0 0 :swing-heavy "  grip slipped on set 2 ")]
+    (assertions
+      "notes that lift's entry, trimmed"
+      (:log/note (first n)) => "grip slipped on set 2"
+      "leaves other entries alone"
+      (second n) => (second l0)
+      "touches only that session's entry for the lift"
+      (let [l3 (-> l0 (log-session {}) (log-session {}))]   ; swing-heavy in sessions 0 and 2
+        (:log/note (first (sut/set-note l3 2 :swing-heavy "x"))))
+      => nil
+      "replaces an earlier note"
+      (:log/note (first (sut/set-note n 0 :swing-heavy "felt easy"))) => "felt easy"
+      "a blank note removes it, leaving the log as it was"
+      (sut/set-note n 0 :swing-heavy "   ") => l0
+      "keeps at most 500 characters"
+      (count (:log/note (first (sut/set-note l0 0 :swing-heavy (apply str (repeat 600 "a")))))) => 500
+      "shows in the schedule with its lift"
+      (:note (first (:slots (first (sut/schedule cyc ex n "2026-11-16"))))) => "grip slipped on set 2")))
+
+;; --- Work over time, across plans ----------------------------------------------
+
+(def a1 (assoc model/athlete :athlete/log (log-session [] {})))   ; Day A done Mon 16 Nov
+(def a2
+  "a1, then a new plan (snatch + squat) from Fri 20 Nov, its Day A done Mon 23 Nov"
+  (let [changed (:athlete (sut/change-plan ex a1 snatch+squat "2026-11-20"))
+        c2      (:athlete/cycle changed)
+        {:keys [session slots]} (sut/today c2 ex [])]
+    (assoc changed :athlete/log (vec (for [{:keys [track rx]} slots]
+                                       (assoc (entry session (:track/id track) rx :done)
+                                              :log/date "2026-11-23"))))))
+
+(specification {:covers {`winterval.engine/week-start "0fb1e0"}} "week-start"
+  (assertions
+    "is the Monday on or before the day"
+    (map #(sut/day->date (sut/week-start (sut/date->day %))) ["2026-11-16" "2026-11-19" "2026-11-22"])
+    => ["2026-11-16" "2026-11-16" "2026-11-16"]))
+
+(specification {:covers {`winterval.engine/work-weeks "37a8d3,4a5e0d"
+                         `winterval.engine/rx-work    "8dc074,7e84de"}} "work-weeks"
+  (let [wks (sut/work-weeks ex a2 "2026-11-23")]
+    (assertions
+      "counts kg moved by the sets done: swing 24 kg × 20 + clean & press 16 kg × 36"
+      (first wks) => {:start "2026-11-16" :done 1056 :planned 0}
+      "adds every plan's log into the same weeks: the old plan's week, then the new one's"
+      (mapv :done (take 3 wks)) => [1056 900 0]
+      "counts only the current plan's unlogged sessions as planned"
+      (second wks) => {:start "2026-11-23" :done 900 :planned 920}
+      "keeps empty weeks, so a break shows as a gap"
+      (mapv (juxt :start :done :planned) (take 3 (sut/work-weeks ex a1 "2026-12-01")))
+      => [["2026-11-16" 1056 0] ["2026-11-23" 0 0] ["2026-11-30" 0 928]]
+      "counts the sets actually logged: one set fewer is less work"
+      (< (:done (first (sut/work-weeks ex (update a1 :athlete/log sut/adjust-sets 0 :swing-heavy -1) "2026-11-16")))
+         1056) => true
+      "a fresh athlete has only planned work"
+      (:done (first (sut/work-weeks ex model/athlete "2026-11-14"))) => 0)))
+
+(specification {:covers {`winterval.engine/plan-changes "0b498e,8e589a"}} "plan-changes"
+  (assertions
+    "marks the day each later plan took over, with its lifts"
+    (sut/plan-changes ex a2 "2026-11-23") => [{:date "2026-11-20" :lifts ["Snatch" "Goblet squat"]}]
+    "is empty while there has only been one plan"
+    (sut/plan-changes ex a1 "2026-11-16") => []))

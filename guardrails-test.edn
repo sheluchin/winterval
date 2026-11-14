@@ -1,0 +1,8 @@
+{:throw?                 true
+ :mode                   :all
+ :guardrails/compact?    true
+ :guardrails/trace?      true
+ :guardrails/stack-trace :prune
+ :guardrails/mcps        20
+ :expound                {:show-valid-values? true
+                          :print-specs?       true}}
