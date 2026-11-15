@@ -5,8 +5,48 @@
 @import "./theme.css";
 @source "../src";
 
+/* Light theme: the week-editor mockups' look. Zinc neutrals (a slight cool
+   bias) and one blue for picked chips and focus. --muted-foreground stays
+   darker than the mockup's #71717a so it keeps 4.5:1 on --muted.
+   :not(.dark), so these never override theme.css's .dark block. */
+:root:not(.dark) {
+  --foreground: #0a0a0a;
+  --card-foreground: #0a0a0a;
+  --popover-foreground: #0a0a0a;
+  --primary: #18181b;
+  --primary-foreground: #fafafa;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #5f5f68;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --border: #e4e4e7;
+  --input: #8e8e98;
+  --ring: #2563eb;
+  /* a picked weekday chip or bell */
+  --pick: #2563eb;
+  --pick-foreground: #ffffff;
+  /* a hint that something still needs doing (not an error) */
+  --warn: #92400e;
+  --warn-soft: #fef3c7;
+}
+
 /* app tokens: amber focus ring / accent for the gym-at-night look */
-.dark { --ring: oklch(0.77 0.16 70); }
+.dark {
+  --ring: oklch(0.77 0.16 70);
+  --pick: oklch(0.77 0.16 70);
+  --pick-foreground: oklch(0.205 0 0);
+  --warn: #fbbf24;
+  --warn-soft: #3a2a07;
+}
+
+@theme inline {
+  --color-pick: var(--pick);
+  --color-pick-foreground: var(--pick-foreground);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+}
 body { -webkit-tap-highlight-color: transparent; }
 
 /* Chart + calendar ink (dataviz reference palette; Done = categorical slot 1).

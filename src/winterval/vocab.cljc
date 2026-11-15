@@ -15,6 +15,15 @@
   "[key label keyboard-key] for the tab bar, in order."
   [[:today "Today" "1"] [:plan "Plan" "2"] [:log "Progress" "3"] [:settings "Settings" "4"]])
 
+(def weekdays
+  "[key name] Monday first: the plan editor, Today and the engine's messages."
+  [[:mon "Monday"] [:tue "Tuesday"] [:wed "Wednesday"] [:thu "Thursday"]
+   [:fri "Friday"] [:sat "Saturday"] [:sun "Sunday"]])
+
+(def themes
+  "[key label] for Settings' theme choice; the guide names each."
+  [[:dark "Dark"] [:light "Light"] [:auto "Match phone"]])
+
 (def screens
   "Every screen ?tab= can open: the tabs plus the guide."
   (conj (set (map first tabs)) :guide))

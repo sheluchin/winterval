@@ -3,7 +3,8 @@
   gspecs refer to winterval.malli-specs."
   (:require [clojure.string :as str]
             [com.fulcrologic.guardrails.malli.core :refer [>defn >defn- =>]]
-            [winterval.malli-specs :as ms]))
+            [winterval.malli-specs :as ms]
+            [winterval.vocab :as v]))
 
 ;; --- Arithmetic --------------------------------------------------------------
 
@@ -81,6 +82,13 @@
   [day wd]
   [int? ::ms/weekday => int?]
   (+ day (mod (- (index-of weekday-order wd) (index-of weekday-order (weekday day))) 7)))
+
+(>defn next-training-day
+  "First day number on or after `day` that falls on any of the cycle's
+  weekdays: where the next session goes, whichever session it is."
+  [cycle day]
+  [::ms/cycle int? => int?]
+  (apply min (map #(next-on day (:day/weekday %)) (:cycle/week cycle))))
 
 ;; --- Scheme -> ordered shapes ------------------------------------------------
 
@@ -305,24 +313,26 @@
   (cond-> {:track id :rx rx :outcome (:log/outcome entry)} (:log/sets entry) (assoc :sets (:log/sets entry)) (:log/note entry) (assoc :note (:log/note entry))))
 
 (>defn- mark-late
-  "Mark each session done (or set) after the day it was due: the first of its
-  weekday after the previous session. Kept for logged sessions too, so missed
-  days stay visible in history."
-  [rows]
-  [[:vector ::ms/session] => [:vector ::ms/session]]
+  "Mark each session done (or set) after the day it was due: the first
+  training day after the previous session. Kept for logged sessions too, so
+  missed days stay visible in history."
+  [cycle rows]
+  [::ms/cycle [:vector ::ms/session] => [:vector ::ms/session]]
   (into (if (seq rows) [(first rows)] [])
         (map (fn [prev row]
-               (let [due (next-on (inc (date->day (:date prev))) (:weekday row))]
+               (let [due (next-training-day cycle (inc (date->day (:date prev))))]
                  (cond-> row
                    (> (date->day (:date row)) due) (assoc :late-from (day->date due)))))
              rows (rest rows))))
 
 (>defn schedule
   "Every session of the cycle on a date: logged ones as they happened, the
-  rest projected onto the cycle's weekdays from `today-date` on, assuming each
-  is logged Done. Partial sessions push the projection back.
+  rest projected in order onto the next training days (any of the cycle's
+  weekdays) from `today-date` on, assuming each is logged Done. Partial
+  sessions push the projection back.
   Missed days defer, never skip: a session whose day has passed moves to
-  today, marked :late-from its original date, and later ones follow it."
+  today, marked :late-from its original date, and later ones take the
+  training days after it. An extra day moves them earlier the same way."
   [cycle exercises log today-date]
   [::ms/cycle ::ms/exercises ::ms/log ::ms/date => ::ms/schedule]
   (let [cur      (current-session cycle log)
@@ -335,18 +345,19 @@
         start    (max now (if last-day (inc last-day) 0))]
     (loop [log log, from start, acc (vec past), guard 0]
       (if (or (cycle-complete? cycle log) (> guard 200))
-        (mark-late acc)
+        (mark-late cycle acc)
         (let [{:keys [session day slots]} (today cycle exercises log)
               logged (keep :entry slots)
-              wd     (:day/weekday day)
               ;; only the session in progress can be overdue, and only once
               ;; training has started
               due    (when (and (zero? guard) (empty? logged) last-day)
-                       (next-on (inc last-day) wd))
+                       (next-training-day cycle (inc last-day)))
               late?  (and due (< due now))
               date   (cond (seq logged) (:log/date (first logged))
                            late?        today-date
-                           :else        (day->date (next-on from wd)))
+                           ;; a new plan starts on its first day's own weekday
+                           (empty? log) (day->date (next-on from (:day/weekday day)))
+                           :else        (day->date (next-training-day cycle from)))
               row    (session-of cycle session date
                                  (mapv (fn [{:keys [track rx entry]}]
                                          (sched-slot (:track/id track) rx entry))
@@ -433,91 +444,221 @@
   [:keyword ::ms/role => :keyword]
   (keyword (str (name ex) "-" (name role))))
 
+(>defn setup-lifts
+  "Every lift of a setup, training day by training day."
+  [setup]
+  [::ms/draft => [:vector ::ms/lift]]
+  (vec (mapcat :setup/lifts (:setup/groups setup))))
+
+(>defn day-label
+  "\"1A\" for training day 1's first turn, \"2B\" for day 2's second: the
+  number is what the plan editor calls the training day."
+  [g turn]
+  [nat-int? nat-int? => :string]
+  (str (inc g) (if (even? turn) "A" "B")))
+
+(>defn role-in-turn
+  "Lift `i`'s role on a training day's turn: the first turn (0) trains lift 1
+  heavy, lift 2 light, lift 3 heavy; the second turn swaps them."
+  [i turn]
+  [nat-int? [:enum 0 1] => ::ms/role]
+  (if (= (even? i) (zero? turn)) :heavy :light))
+
+(>defn week-plan
+  "A setup laid out Monday to Sunday: on each weekday, the training day done
+  there, with every lift's role and bell. Rest days have no sessions. Takes
+  a draft too, so the plan editor can show the week as it is edited; a third
+  weekday on one training day turns like its first."
+  [{:setup/keys [groups]}]
+  [::ms/draft => [:vector ::ms/week-day]]
+  (let [by-day (group-by first
+                         (for [[g {:setup/keys [lifts days]}] (map-indexed vector groups)
+                               [turn wd] (map-indexed vector days)]
+                           [wd {:group g
+                                :label (day-label g turn)
+                                :lifts (vec (map-indexed
+                                             (fn [i {:lift/keys [exercise light-kg heavy-kg]}]
+                                               (let [role (role-in-turn i (mod turn 2))]
+                                                 {:exercise exercise :role role
+                                                  :kg (if (= :heavy role) heavy-kg light-kg)}))
+                                             lifts))}]))]
+    (mapv (fn [wd] {:weekday wd :sessions (mapv second (by-day wd))}) weekday-order)))
+
+(>defn- lift-tracks
+  "A lift's light track, walking its default programming, and its heavy track,
+  kept below the light one."
+  [exercises {:lift/keys [exercise light-kg heavy-kg]}]
+  [::ms/exercises ::ms/lift => [:vector ::ms/track]]
+  (let [p    (get-in exercises [exercise :exercise/program])
+        lid  (track-id exercise :light)
+        base {:track/exercise exercise
+              :track/scheme   (:program/scheme p)
+              :track/timing   (:program/timing p)}]
+    [(assoc base :track/id lid :track/role :light :track/kg light-kg
+            :track/advance {:advance/type  :walk
+                            :advance/start (:program/start p)
+                            :advance/every (:program/every p)})
+     (assoc base :track/id (track-id exercise :heavy) :track/role :heavy :track/kg heavy-kg
+            :track/advance {:advance/type :below :advance/track lid})]))
+
 (>defn build-cycle
-  "A cycle from a setup, using each lift's default programming. Day A trains
-  lift 1 heavy, lift 2 light, lift 3 heavy; Day B the other way round."
-  [exercises {:setup/keys [lifts days]}]
+  "A cycle from a setup, using each lift's default programming. Each training
+  day runs on its two weekdays: the first trains lift 1 heavy, lift 2 light,
+  lift 3 heavy; the second the other way round. The week runs in weekday
+  order from the first training day's first weekday."
+  [exercises {:setup/keys [groups] :as setup}]
   [::ms/exercises ::ms/setup => ::ms/cycle]
-  (let [tracks (into {}
-                     (for [{:lift/keys [exercise light-kg heavy-kg]} lifts
-                           :let [p    (get-in exercises [exercise :exercise/program])
-                                 lid  (track-id exercise :light)
-                                 hid  (track-id exercise :heavy)
-                                 base {:track/exercise exercise
-                                       :track/scheme   (:program/scheme p)
-                                       :track/timing   (:program/timing p)}]
-                           t [(assoc base :track/id lid :track/role :light :track/kg light-kg
-                                     :track/advance {:advance/type  :walk
-                                                     :advance/start (:program/start p)
-                                                     :advance/every (:program/every p)})
-                              (assoc base :track/id hid :track/role :heavy :track/kg heavy-kg
-                                     :track/advance {:advance/type :below :advance/track lid})]]
-                       [(:track/id t) t]))
-        slots  (fn [day-a?]
-                 (vec (map-indexed (fn [i {:lift/keys [exercise]}]
-                                     (track-id exercise (if (= (even? i) day-a?) :heavy :light)))
-                                   lifts)))]
+  (let [lifts (setup-lifts setup)
+        days  (for [[g {:setup/keys [lifts days]}] (map-indexed vector groups)
+                    [turn wd] (map-indexed vector days)]
+                {:day/label   (day-label g turn)
+                 :day/weekday wd
+                 :day/group   g
+                 :day/turn    turn
+                 :day/slots   (vec (map-indexed (fn [i {:lift/keys [exercise]}]
+                                                  (track-id exercise (role-in-turn i turn)))
+                                                lifts))})
+        start (index-of weekday-order (:day/weekday (first days)))]
     {:cycle/id          (keyword "plan" (str/join "+" (map (comp name :lift/exercise) lifts)))
-     :cycle/week        [{:day/label "A" :day/weekday (first days) :day/slots (slots true)}
-                         {:day/label "B" :day/weekday (second days) :day/slots (slots false)}]
-     :cycle/tracks      tracks
+     :cycle/week        (vec (sort-by #(mod (- (index-of weekday-order (:day/weekday %)) start) 7) days))
+     :cycle/tracks      (into {} (for [l lifts, t (lift-tracks exercises l)] [(:track/id t) t]))
      :cycle/on-complete [:heavier :complexity :density]}))
 
 (>defn cycle-setup
-  "The setup a cycle stands for: its lifts in Day A order with their bells,
-  and its days. Works for hand-written cycles too."
+  "The setup a cycle stands for: per training day, its lifts in first-turn
+  order with their bells, and its two weekdays. A hand-written cycle without
+  :day/group is one training day whose turns are its days in order."
   [cycle]
   [::ms/cycle => ::ms/setup]
   (let [tracks (vals (:cycle/tracks cycle))
         kg     (fn [ex role] (some #(when (and (= ex (:track/exercise %)) (= role (:track/role %)))
                                       (:track/kg %))
                                    tracks))
-        exs    (distinct (map #(:track/exercise (track cycle %))
-                              (get-in cycle [:cycle/week 0 :day/slots])))]
-    {:setup/lifts (vec (for [ex exs]
-                         {:lift/exercise ex
-                          :lift/light-kg (kg ex :light)
-                          :lift/heavy-kg (kg ex :heavy)}))
-     :setup/days  [(get-in cycle [:cycle/week 0 :day/weekday])
-                   (get-in cycle [:cycle/week 1 :day/weekday] (get-in cycle [:cycle/week 0 :day/weekday]))]}))
+        groups (->> (map-indexed vector (:cycle/week cycle))
+                    (group-by (fn [[_ d]] (:day/group d 0)))
+                    (sort-by key)
+                    (map (fn [[_ ds]] (map second (sort-by (fn [[i d]] (:day/turn d i)) ds)))))]
+    {:setup/groups
+     (vec (for [[a b] groups]
+            {:setup/lifts (vec (for [ex (distinct (map #(:track/exercise (track cycle %)) (:day/slots a)))]
+                                 {:lift/exercise ex
+                                  :lift/light-kg (kg ex :light)
+                                  :lift/heavy-kg (kg ex :heavy)}))
+             :setup/days  [(:day/weekday a) (:day/weekday (or b a))]}))}))
+
+(>defn assign-day
+  "Put weekday `wd` on training day `g`, or make it a rest day when `g` is
+  nil. A weekday holds one training day, so it leaves any other first; a
+  training day left on no weekday stays, with its lifts, until it is
+  removed. A training day's weekdays stay in week order once it gains one;
+  a day that already holds `wd` is left alone, so its turns never flip
+  unasked."
+  [draft wd g]
+  [::ms/draft ::ms/weekday [:maybe nat-int?] => ::ms/draft]
+  (if (and g (some #{wd} (get-in draft [:setup/groups g :setup/days])))
+    draft
+    (let [cleared (update draft :setup/groups
+                          (fn [gs] (mapv (fn [grp] (update grp :setup/days #(filterv (complement #{wd}) %))) gs)))]
+      (if g
+        (update-in cleared [:setup/groups g :setup/days]
+                   #(vec (sort-by (partial index-of weekday-order) (conj % wd))))
+        cleared))))
+
+(def layouts
+  "Weekday layouts the plan editor's shape picker offers, by number of
+  training days: each training day's two weekdays."
+  {1 [[[:mon :thu]] [[:tue :fri]] [[:wed :sat]]]
+   2 [[[:mon :thu] [:tue :fri]] [[:mon :thu] [:wed :sat]] [[:mon :wed] [:tue :thu]]]
+   3 [[[:mon :thu] [:tue :fri] [:wed :sat]] [[:mon :wed] [:tue :thu] [:fri :sun]]]})
+
+(>defn reshape
+  "The draft as `layout` (one weekday pair per training day) with
+  `per-day` lifts on each. Each training day keeps its own lifts first, in
+  order; empty slots take the lifts that no longer fit, then lifts from
+  `spare`. Lifts beyond the slots are dropped."
+  [draft layout per-day spare]
+  [::ms/draft [:vector [:vector ::ms/weekday]] pos-int? [:sequential ::ms/lift] => ::ms/draft]
+  (let [groups (:setup/groups draft)
+        own    (mapv (fn [g] (vec (take per-day (get-in groups [g :setup/lifts])))) (range (count layout)))
+        extra  (remove (set (apply concat own)) (setup-lifts draft))]
+    {:setup/groups
+     (first
+      (reduce (fn [[out pool] [lifts days]]
+                (let [k (- per-day (count lifts))]
+                  [(conj out {:setup/lifts (into lifts (take k pool)) :setup/days days})
+                   (drop k pool)]))
+              [[] (concat extra spare)]
+              (map vector own layout)))}))
+
+(>defn save-kind
+  "What saving `draft` over the plan set up as `current` does: nothing
+  (:same), only moves training days to other weekdays and keeps progress
+  (:days), or starts a new plan (:new)."
+  [current draft]
+  [::ms/setup ::ms/draft => [:enum :same :days :new]]
+  (let [lifts (fn [s] (mapv :setup/lifts (:setup/groups s)))]
+    (cond (= current draft)                 :same
+          (= (lifts current) (lifts draft)) :days
+          :else                             :new)))
 
 (>defn setup-errors
-  "What's wrong with a setup, in words that say how to fix it; [] when fine."
-  [exercises {:setup/keys [lifts days]}]
-  [::ms/exercises [:map [:setup/lifts [:vector ::ms/lift]] [:setup/days [:tuple ::ms/weekday ::ms/weekday]]]
-   => [:vector :string]]
+  "What's wrong with a draft, in words that say how to fix it in the plan
+  editor's week; [] when it is a valid setup."
+  [exercises {:setup/keys [groups]}]
+  [::ms/exercises ::ms/draft => [:vector :string]]
   (let [ex-name (fn [id] (get-in exercises [id :exercise/name] (name id)))
-        counts  (frequencies (map :lift/exercise lifts))]
+        n       (count groups)
+        lifts   (mapcat :setup/lifts groups)
+        wd-name (into {} v/weekdays)]
     (vec (concat
-          (when (empty? lifts) ["Pick at least one lift."])
-          (when (> (count lifts) 3) ["Pick at most 3 lifts, so a session stays under about 30 minutes."])
-          (for [[id n] counts :when (> n 1)]
+          (when (zero? n) ["Add a training day."])
+          (when (> n 3) ["Plan at most 3 training days, each done twice a week."])
+          (for [[g {:setup/keys [lifts days]}] (map-indexed vector groups)
+                msg (concat
+                     (when (empty? lifts) ["Pick at least one lift."])
+                     (when (> (count lifts) 3) ["Pick at most 3 lifts, so a session stays under about 30 minutes."])
+                     (for [{:lift/keys [exercise light-kg heavy-kg]} lifts
+                           :when (<= heavy-kg light-kg)]
+                       (str (ex-name exercise) ": the heavy bell (" heavy-kg " kg) must be heavier than the light bell ("
+                            light-kg " kg).")))]
+            (if (> n 1) (str "Day " (inc g) ": " msg) msg))
+          (for [[id k] (frequencies (map :lift/exercise lifts)) :when (> k 1)]
             (str (ex-name id) " is in the plan twice. Pick a different lift for one of them."))
-          (for [{:lift/keys [exercise light-kg heavy-kg]} lifts
-                :when (<= heavy-kg light-kg)]
-            (str (ex-name exercise) ": the heavy bell (" heavy-kg " kg) must be heavier than the light bell ("
-                 light-kg " kg)."))
-          (when (apply = days) ["Day A and Day B need different days."])))))
+          (for [[g {:setup/keys [days]}] (map-indexed vector groups)
+                :let [k (count (distinct days)) d (str "Day " (inc g))]
+                :when (not= 2 k)]
+            (case k
+              0 (str d " has no weekdays. Tap two weekdays on its card.")
+              1 (str d " is on one weekday. Tap a second weekday on its card.")
+              (str d " is on " k " weekdays. Tap all but two to take them off.")))
+          (for [[wd k] (frequencies (mapcat (comp distinct :setup/days) groups)) :when (> k 1)]
+            (str (wd-name wd) " is picked for two training days. Pick another day for one of them."))))))
 
 (>defn change-plan
-  "Apply a new setup on `date`. Same lifts and bells with new days: the
-  current plan keeps going on the new days (:days). Different lifts or bells:
-  the current plan moves to history and a new one starts (:new); an unstarted
+  "Apply a new setup on `date`. Same training days with the same lifts and
+  bells, only other weekdays: the current plan keeps going on the new
+  weekdays, in its session order (:days). Anything else different: the
+  current plan moves to history and a new one starts (:new); an unstarted
   plan is just replaced. Nothing different: :same."
   [exercises athlete setup date]
   [::ms/exercises ::ms/athlete ::ms/setup ::ms/date => ::ms/plan-change]
-  (let [{:athlete/keys [cycle log]} athlete
-        cur (cycle-setup cycle)]
-    (cond
-      (= cur setup)
+  (let [{:athlete/keys [cycle log]} athlete]
+    (case (save-kind (cycle-setup cycle) setup)
+      :same
       {:athlete athlete :kind :same}
 
-      (= (:setup/lifts cur) (:setup/lifts setup))
+      :days
       {:athlete (update-in athlete [:athlete/cycle :cycle/week]
-                           (fn [week] (mapv #(assoc %1 :day/weekday %2) week (:setup/days setup))))
+                           (fn [week]
+                             (vec (map-indexed
+                                   (fn [i d]
+                                     (assoc d :day/weekday
+                                            (get-in setup [:setup/groups (:day/group d 0)
+                                                           :setup/days (:day/turn d (min i 1))])))
+                                   week))))
        :kind    :days}
 
-      :else
+      :new
       {:athlete (cond-> (assoc athlete
                                :athlete/cycle (build-cycle exercises setup)
                                :athlete/log [])
@@ -594,7 +735,7 @@
                :when date]
            {:date  date
             :lifts (mapv #(get-in exercises [(:lift/exercise %) :exercise/name])
-                         (:setup/lifts (:setup nxt)))}))))
+                         (setup-lifts (:setup nxt)))}))))
 
 ;; --- Cycle completion --------------------------------------------------------
 

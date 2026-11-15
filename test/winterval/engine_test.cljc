@@ -348,7 +348,7 @@
 
 (defn- rows [sched] (mapv (juxt :date :projected? #(mapv :outcome (:slots %))) sched))
 
-(specification {:covers {`winterval.engine/schedule   "6f6ffa,4d6260"
+(specification {:covers {`winterval.engine/schedule   "3117c6,7290c3"
                          `winterval.engine/session-of "e477a6"}} "schedule"
   (behavior "with nothing logged"
     (let [s (sut/schedule cyc ex [] "2026-11-12")]
@@ -412,18 +412,29 @@
 
 ;; --- Plan setup --------------------------------------------------------------
 
+(defn- lift [id l h] {:lift/exercise id :lift/light-kg l :lift/heavy-kg h})
+
+(defn- one-day
+  "A setup with one training day."
+  [lifts days]
+  {:setup/groups [{:setup/lifts lifts :setup/days days}]})
+
 (def snatch+squat
-  {:setup/lifts [{:lift/exercise :kb/snatch :lift/light-kg 16 :lift/heavy-kg 20}
-                 {:lift/exercise :kb/goblet-squat :lift/light-kg 20 :lift/heavy-kg 28}]
-   :setup/days  [:tue :sat]})
+  (one-day [(lift :kb/snatch 16 20) (lift :kb/goblet-squat 20 28)] [:tue :sat]))
+
+(def split
+  "Swings and cleans Monday and Thursday, presses and get-ups Tuesday and Friday."
+  {:setup/groups [{:setup/lifts [(lift :kb/swing 16 24) (lift :kb/clean 16 24)] :setup/days [:mon :thu]}
+                  {:setup/lifts [(lift :kb/press 16 24) (lift :kb/get-up 16 24)] :setup/days [:tue :fri]}]})
 
 (defn- logged-athlete
   "The example athlete with session 0 logged on 2026-11-16."
   []
   (assoc model/athlete :athlete/log (log-session [] {})))
 
-(specification {:covers {`winterval.engine/build-cycle "c255cb,d62ae6"
-                         `winterval.engine/track-id    "efa039"}} "build-cycle"
+(specification {:covers {`winterval.engine/build-cycle "47635c,6f2b9d"
+                         `winterval.engine/track-id    "efa039"
+                         `winterval.engine/lift-tracks "bdcb31,d62ae6"}} "build-cycle"
   (let [c (sut/build-cycle ex snatch+squat)]
     (assertions
       "makes a light and a heavy track per lift"
@@ -439,27 +450,154 @@
       "keeps each heavy track below its own light track"
       (get-in c [:cycle/tracks :goblet-squat-heavy :track/advance]) => {:advance/type :below :advance/track :goblet-squat-light}
       "with three lifts, lift 3 is heavy on Day A again"
-      (-> (sut/build-cycle ex (update snatch+squat :setup/lifts conj
-                                      {:lift/exercise :kb/get-up :lift/light-kg 12 :lift/heavy-kg 16}))
+      (-> (sut/build-cycle ex (update-in snatch+squat [:setup/groups 0 :setup/lifts] conj (lift :kb/get-up 12 16)))
           :cycle/week first :day/slots peek) => :get-up-heavy
       "with one lift, Day A is heavy and Day B light"
-      (mapv :day/slots (:cycle/week (sut/build-cycle ex (update snatch+squat :setup/lifts subvec 0 1))))
-      => [[:snatch-heavy] [:snatch-light]])))
+      (mapv :day/slots (:cycle/week (sut/build-cycle ex (update-in snatch+squat [:setup/groups 0 :setup/lifts] subvec 0 1))))
+      => [[:snatch-heavy] [:snatch-light]]
+      "labels one training day's turns 1A and 1B"
+      (mapv :day/label (:cycle/week c)) => ["1A" "1B"])
+    (let [c4 (sut/build-cycle ex split)]
+      (assertions
+        "runs several training days in weekday order, numbered by training day"
+        (mapv (juxt :day/label :day/weekday) (:cycle/week c4)) => [["1A" :mon] ["2A" :tue] ["1B" :thu] ["2B" :fri]]
+        "swaps heavy and light between each training day's two weekdays"
+        (mapv :day/slots (:cycle/week c4))
+        => [[:swing-heavy :clean-light] [:press-heavy :get-up-light] [:swing-light :clean-heavy] [:press-light :get-up-heavy]]
+        "tracks every lift of every training day"
+        (count (:cycle/tracks c4)) => 8
+        "starts the week on the first training day's first weekday"
+        (mapv :day/weekday (:cycle/week (sut/build-cycle ex (assoc-in split [:setup/groups 0 :setup/days] [:wed :sat]))))
+        => [:wed :fri :sat :tue]))))
 
-(specification {:covers {`winterval.engine/cycle-setup "23d47b,5d9d4f"}} "cycle-setup"
+(specification {:covers {`winterval.engine/setup-lifts "7a7d55"}} "setup-lifts"
   (assertions
-    "reads lifts in Day A order with their light and heavy bells, and the days"
-    (sut/cycle-setup cyc)
-    => {:setup/lifts [{:lift/exercise :kb/swing :lift/light-kg 16 :lift/heavy-kg 24}
-                      {:lift/exercise :kb/clean-press :lift/light-kg 16 :lift/heavy-kg 24}]
-        :setup/days  [:mon :thu]}
-    "round-trips a built cycle"
-    (sut/cycle-setup (sut/build-cycle ex snatch+squat)) => snatch+squat))
+    "lists every training day's lifts, in order"
+    (mapv :lift/exercise (sut/setup-lifts split)) => [:kb/swing :kb/clean :kb/press :kb/get-up]))
 
-(specification {:covers {`winterval.engine/setup-errors "470f61"}} "setup-errors"
-  (let [lift (fn [id l h] {:lift/exercise id :lift/light-kg l :lift/heavy-kg h})
-        errs (fn [lifts days] (sut/setup-errors ex {:setup/lifts lifts :setup/days days}))]
+(specification {:covers {`winterval.engine/week-plan    "9a1a51,a8fee8"
+                         `winterval.engine/role-in-turn "ba53b7"}} "week-plan"
+  (let [wk   (sut/week-plan split)
+        on   (fn [wd] (some #(when (= wd (:weekday %)) (:sessions %)) wk))
+        lift (fn [s] (mapv (juxt :exercise :role :kg) (:lifts s)))]
     (assertions
+      "lists all seven weekdays from Monday"
+      (mapv :weekday wk) => [:mon :tue :wed :thu :fri :sat :sun]
+      "puts each training day on its two weekdays, labelled as on Today"
+      (mapv (comp (partial mapv :label) on) [:mon :tue :thu :fri]) => [["1A"] ["2A"] ["1B"] ["2B"]]
+      "leaves rest days empty"
+      (mapv on [:wed :sat :sun]) => [[] [] []]
+      "gives lift 1 heavy and lift 2 light on the first weekday, with their bells"
+      (lift (first (on :mon))) => [[:kb/swing :heavy 24] [:kb/clean :light 16]]
+      "swaps them on the second weekday"
+      (lift (first (on :thu))) => [[:kb/swing :light 16] [:kb/clean :heavy 24]]
+      "shows a draft's third weekday on a training day turning like its first"
+      (let [fri (some #(when (= :fri (:weekday %)) (first (:sessions %)))
+                      (sut/week-plan (sut/assign-day split :wed 1)))]
+        [(:label fri) (:group fri) (mapv :role (:lifts fri))])
+      => ["2A" 1 [:heavy :light]]
+      "makes lift 3 heavy with lift 1, and swaps it too"
+      [(sut/role-in-turn 2 0) (sut/role-in-turn 2 1)] => [:heavy :light]
+      "shows both sessions on a weekday two training days share, so the clash is visible"
+      (mapv :label (some #(when (= :thu (:weekday %)) (:sessions %))
+                         (sut/week-plan (assoc-in split [:setup/groups 1 :setup/days] [:tue :thu]))))
+      => ["1B" "2B"])))
+
+(specification {:covers {`winterval.engine/day-label "397792"}} "day-label"
+  (assertions
+    "is the training day's number, then A for its first turn and B for its second"
+    [(sut/day-label 0 0) (sut/day-label 0 1) (sut/day-label 1 1)] => ["1A" "1B" "2B"]
+    "turns a draft's third weekday into A again"
+    (sut/day-label 0 2) => "1A"))
+
+(specification {:covers {`winterval.engine/assign-day "a61e81,281a30"}} "assign-day"
+  (let [days (fn [d] (mapv :setup/days (:setup/groups d)))]
+    (assertions
+      "puts a rest weekday on a training day, keeping its weekdays in week order"
+      (days (sut/assign-day split :wed 1)) => [[:mon :thu] [:tue :wed :fri]]
+      "moves a weekday off the training day that had it"
+      (days (sut/assign-day split :thu 1)) => [[:mon] [:tue :thu :fri]]
+      "makes a weekday a rest day with nil"
+      (days (sut/assign-day split :fri nil)) => [[:mon :thu] [:tue]]
+      "keeps a training day on no weekday, with its lifts, so its card stays"
+      (days (-> split (sut/assign-day :mon nil) (sut/assign-day :thu nil))) => [[] [:tue :fri]]
+      "puts a weekday on a new training day that has none yet"
+      (days (sut/assign-day (update split :setup/groups conj {:setup/lifts [] :setup/days []}) :sat 2))
+      => [[:mon :thu] [:tue :fri] [:sat]]
+      "leaves a training day alone when it already has the weekday, so its turns don't flip"
+      (let [d (assoc-in split [:setup/groups 0 :setup/days] [:thu :mon])]
+        (= d (sut/assign-day d :mon 0))) => true
+      "sorts a training day's weekdays once it gains one"
+      (days (sut/assign-day (assoc-in split [:setup/groups 0 :setup/days] [:thu]) :mon 0))
+      => [[:mon :thu] [:tue :fri]])))
+
+(specification {:covers {`winterval.engine/save-kind "6bfd58"}} "save-kind"
+  (assertions
+    "is :same when nothing changed"
+    (sut/save-kind split split) => :same
+    "is :days when only weekdays moved, so progress is kept"
+    (sut/save-kind split (assoc-in split [:setup/groups 0 :setup/days] [:wed :sat])) => :days
+    "is :new when a lift changes"
+    (sut/save-kind split (assoc-in split [:setup/groups 0 :setup/lifts 0 :lift/heavy-kg] 28)) => :new
+    "is :new when a training day goes, even if the other lifts stay"
+    (sut/save-kind split (update split :setup/groups pop)) => :new))
+
+(specification {:covers {`winterval.engine/reshape "d570d3,978d22"}} "reshape"
+  (let [ex   (fn [d] (mapv (comp (partial mapv :lift/exercise) :setup/lifts) (:setup/groups d)))
+        row  (lift :kb/row 16 20)
+        one  (one-day [(lift :kb/swing 16 24)] [:mon])]
+    (assertions
+      "puts each training day on its layout's weekdays"
+      (mapv :setup/days (:setup/groups (sut/reshape split [[:wed :sat] [:tue :fri]] 2 [])))
+      => [[:wed :sat] [:tue :fri]]
+      "keeps each training day's own lifts in their slots"
+      (ex (sut/reshape split [[:mon :thu] [:tue :fri]] 2 [])) => [[:kb/swing :kb/clean] [:kb/press :kb/get-up]]
+      "fills empty slots with lifts that no longer fit before spare ones"
+      (ex (sut/reshape split [[:mon :thu]] 3 [row])) => [[:kb/swing :kb/clean :kb/press]]
+      (ex (sut/reshape split [[:mon :thu] [:tue :fri] [:wed :sat]] 1 [row])) => [[:kb/swing] [:kb/press] [:kb/clean]]
+      "takes spare lifts, in order, for the slots still empty"
+      (ex (sut/reshape one [[:mon :thu] [:tue :fri]] 2 [(lift :kb/press 12 16) row (lift :kb/squat 16 24)]))
+      => [[:kb/swing :kb/press] [:kb/row :kb/squat]])))
+
+(specification {:covers {`winterval.engine/cycle-setup "3ba214,5d9d4f"}} "cycle-setup"
+  (assertions
+    "reads a hand-written cycle as one training day: lifts in Day A order with their bells, and the days"
+    (sut/cycle-setup cyc)
+    => (one-day [(lift :kb/swing 16 24) (lift :kb/clean-press 16 24)] [:mon :thu])
+    "round-trips a built cycle"
+    (sut/cycle-setup (sut/build-cycle ex snatch+squat)) => snatch+squat
+    "round-trips several training days, whatever order their weekdays run in"
+    (sut/cycle-setup (sut/build-cycle ex split)) => split
+    (let [s (-> split
+                (assoc-in [:setup/groups 0 :setup/days] [:thu :tue])
+                ;; Day 2B (Sunday) comes before Day 2A (Monday) in the week
+                (assoc-in [:setup/groups 1 :setup/days] [:mon :sun]))]
+      (= s (sut/cycle-setup (sut/build-cycle ex s)))) => true))
+
+(specification {:covers {`winterval.engine/setup-errors "85e0fa,3838b3"}} "setup-errors"
+  (let [errs (fn [lifts days] (sut/setup-errors ex (one-day lifts days)))
+        two  (fn [days2] (sut/setup-errors ex (assoc-in split [:setup/groups 1 :setup/days] days2)))]
+    (assertions
+      "is empty for a good split over two training days"
+      (sut/setup-errors ex split) => []
+      "asks for a training day"
+      (sut/setup-errors ex {:setup/groups []}) => ["Add a training day."]
+      "caps a plan at three training days"
+      (first (sut/setup-errors ex {:setup/groups (vec (repeat 4 {:setup/lifts [] :setup/days [:mon :tue]}))}))
+      => "Plan at most 3 training days, each done twice a week."
+      "names the training day a problem is on when there are several"
+      (sut/setup-errors ex (assoc-in split [:setup/groups 1 :setup/lifts] []))
+      => ["Day 2: Pick at least one lift."]
+      "names a lift that is on two training days"
+      (sut/setup-errors ex (assoc-in split [:setup/groups 1 :setup/lifts 0] (lift :kb/swing 16 24)))
+      => ["Two-hand swing is in the plan twice. Pick a different lift for one of them."]
+      "needs each training day on exactly two weekdays, saying how to get there"
+      (two [:tue]) => ["Day 2 is on one weekday. Tap a second weekday on its card."]
+      (two [:tue :wed :fri]) => ["Day 2 is on 3 weekdays. Tap all but two to take them off."]
+      (two []) => ["Day 2 has no weekdays. Tap two weekdays on its card."]
+      (two [:tue :tue]) => ["Day 2 is on one weekday. Tap a second weekday on its card."]
+      "needs a weekday to hold one training day"
+      (two [:thu :fri]) => ["Thursday is picked for two training days. Pick another day for one of them."]
       "is empty for a good setup"
       (sut/setup-errors ex snatch+squat) => []
       "asks for at least one lift"
@@ -473,9 +611,10 @@
       (errs [(lift :kb/row 24 24)] [:mon :thu])
       => ["Row: the heavy bell (24 kg) must be heavier than the light bell (24 kg)."]
       "needs two different days"
-      (errs [(lift :kb/row 16 24)] [:mon :mon]) => ["Day A and Day B need different days."])))
+      (errs [(lift :kb/row 16 24)] [:mon :mon])
+      => ["Day 1 is on one weekday. Tap a second weekday on its card."])))
 
-(specification {:covers {`winterval.engine/change-plan "2da0ba,61ede8"}} "change-plan"
+(specification {:covers {`winterval.engine/change-plan "63e3ee,753e3c"}} "change-plan"
   (let [a       (logged-athlete)
         cur     (sut/cycle-setup cyc)
         changed (sut/change-plan ex a snatch+squat "2026-11-20")]
@@ -483,9 +622,22 @@
       "does nothing when the setup is unchanged"
       (sut/change-plan ex a cur "2026-11-20") => {:athlete a :kind :same}
       "keeps the plan and its log when only the days change"
-      (let [{a' :athlete k :kind} (sut/change-plan ex a (assoc cur :setup/days [:tue :fri]) "2026-11-20")]
+      (let [{a' :athlete k :kind} (sut/change-plan ex a (assoc-in cur [:setup/groups 0 :setup/days] [:tue :fri]) "2026-11-20")]
         [k (mapv :day/weekday (:cycle/week (:athlete/cycle a'))) (= (:athlete/log a) (:athlete/log a'))])
       => [:days [:tue :fri] true]
+      "moves each training day's turns to their new weekdays, keeping the session order"
+      (let [a4 (assoc a :athlete/cycle (sut/build-cycle ex split))
+            s  (assoc-in split [:setup/groups 1 :setup/days] [:wed :sat])
+            {a' :athlete k :kind} (sut/change-plan ex a4 s "2026-11-20")]
+        [k (mapv (juxt :day/label :day/weekday) (:cycle/week (:athlete/cycle a')))])
+      => [:days [["1A" :mon] ["2A" :wed] ["1B" :thu] ["2B" :sat]]]
+      "starts a new plan when a lift moves to another training day"
+      (let [a4 (assoc a :athlete/cycle (sut/build-cycle ex split))
+            s  (-> split
+                   (update-in [:setup/groups 0 :setup/lifts] pop)
+                   (update-in [:setup/groups 1 :setup/lifts] conj (lift :kb/clean 16 24)))]
+        (:kind (sut/change-plan ex a4 s "2026-11-20")))
+      => :new
       "starts a new plan with an empty log when lifts or bells change"
       [(:kind changed) (:athlete/cycle (:athlete changed)) (:athlete/log (:athlete changed))]
       => [:new (sut/build-cycle ex snatch+squat) []]
@@ -495,15 +647,15 @@
       "replaces an unstarted plan without adding history"
       (:athlete/history (:athlete (sut/change-plan ex model/athlete snatch+squat "2026-11-20"))) => [])))
 
-(specification {:covers {`winterval.engine/plan-timeline "b07363,2b0dcf"
-                         `winterval.engine/plan-row      "5ac6c6,07716d"}} "plan-timeline"
+(specification {:covers {`winterval.engine/plan-timeline "b07363,bd7369"
+                         `winterval.engine/plan-row      "5ac6c6,b67800"}} "plan-timeline"
   (let [a  (:athlete (sut/change-plan ex (logged-athlete) snatch+squat "2026-11-20"))
         tl (sut/plan-timeline ex a "2026-11-21")]
     (assertions
       "lists the current plan first, then history newest first"
       (mapv :current? tl) => [true false]
       "describes each plan by its setup"
-      (mapv (comp :lift/exercise first :setup/lifts :setup) tl) => [:kb/snatch :kb/swing]
+      (mapv (comp :lift/exercise first sut/setup-lifts :setup) tl) => [:kb/snatch :kb/swing]
       "dates a past plan from its first logged lift to its end"
       (select-keys (second tl) [:started :ended :reason]) => {:started "2026-11-16" :ended "2026-11-20" :reason :changed}
       "leaves an unstarted current plan without dates"
@@ -515,7 +667,7 @@
                    (assoc :athlete/log [(entry 0 :snatch-heavy
                                                (:rx (first (:slots (sut/today (:athlete/cycle a) ex [])))) :done)])
                    (#(:athlete (sut/change-plan ex % (sut/cycle-setup cyc) "2026-11-25"))))]
-        (mapv (comp :lift/exercise first :setup/lifts :setup) (sut/plan-timeline ex a2 "2026-11-26")))
+        (mapv (comp :lift/exercise first sut/setup-lifts :setup) (sut/plan-timeline ex a2 "2026-11-26")))
       => [:kb/swing :kb/snatch :kb/swing]
       "ends an old entry without an end date at its last logged lift"
       (:ended (second (sut/plan-timeline ex (update a :athlete/history (fn [h] (mapv #(dissoc % :ended :reason) h)))
@@ -529,8 +681,7 @@
                               (sut/shapes (get-in e [:exercise/program :program/scheme]))))
             ex) => true
     "every lift can be put in a plan and its cycle completes"
-    (every? (fn [id] (seq (sut/plan (sut/build-cycle ex {:setup/lifts [{:lift/exercise id :lift/light-kg 12 :lift/heavy-kg 16}]
-                                                        :setup/days [:mon :thu]})
+    (every? (fn [id] (seq (sut/plan (sut/build-cycle ex (one-day [(lift id 12 16)] [:mon :thu]))
                                     ex)))
             model/exercise-order) => true
     "the picker order lists every lift once"
@@ -552,19 +703,19 @@
 
 ;; --- Missed days and extra sets ------------------------------------------------
 
-(specification {:covers {`winterval.engine/schedule   "6f6ffa,4d6260"
+(specification {:covers {`winterval.engine/schedule   "3117c6,7290c3"
                          `winterval.engine/sched-slot "f6f9cb"
-                         `winterval.engine/mark-late  "28e003,7960de"}} "schedule: missed days"
+                         `winterval.engine/mark-late  "ab5eb7,fcb806"}} "schedule: missed days"
   (let [l0 (log-session [] {})]   ; Day A done Mon 16 Nov; Day B is due Thu 19
     (assertions
       "moves a missed session to today, marked with the day it was due"
       ((juxt :day :date :late-from) (second (sut/schedule cyc ex l0 "2026-11-20")))
       => ["B" "2026-11-20" "2026-11-19"]
-      "keeps the sessions after it on their own weekdays"
+      "puts the sessions after it on the training days that follow"
       ((juxt :day :date) (nth (sut/schedule cyc ex l0 "2026-11-20") 2)) => ["A" "2026-11-23"]
       "puts only one session on today, even after two weeks off"
       (mapv :date (take 3 (rest (sut/schedule cyc ex l0 "2026-11-30"))))
-      => ["2026-11-30" "2026-12-07" "2026-12-10"]
+      => ["2026-11-30" "2026-12-03" "2026-12-07"]
       "keeps the missed mark once the late session is logged"
       (:late-from (second (sut/schedule cyc ex (into l0 (map #(assoc % :log/date "2026-11-20"))
                                                      (drop 2 (log-session l0 {})))
@@ -583,6 +734,46 @@
       "carries adjusted sets from the log into the schedule"
       (:sets (first (:slots (first (sut/schedule cyc ex (sut/adjust-sets l0 0 :swing-heavy 2) "2026-11-20")))))
       => 4)))
+
+(specification {:covers {`winterval.engine/next-training-day "6f3907,5e3ccc"}} "next-training-day"
+  (let [c4  (sut/build-cycle ex split)          ; Mon Tue Thu Fri
+        day sut/date->day]
+    (assertions
+      "is the day itself when it is a training day"
+      (sut/day->date (sut/next-training-day c4 (day "2026-11-17"))) => "2026-11-17"
+      "is the next of any of the plan's weekdays"
+      (sut/day->date (sut/next-training-day c4 (day "2026-11-18"))) => "2026-11-19"
+      "wraps into the next week"
+      (sut/day->date (sut/next-training-day c4 (day "2026-11-21"))) => "2026-11-23")))
+
+(specification "schedule: a split over two training days"
+  (let [c4     (sut/build-cycle ex split)
+        log-on (fn [log date]
+                 (let [{:keys [session slots]} (sut/today c4 ex log)]
+                   (into log (for [{:keys [track rx]} slots]
+                               {:log/date date :log/session session :log/track (:track/id track)
+                                :log/rx rx :log/outcome :done}))))
+        days   (fn [log today] (mapv (juxt :day :date :late-from) (take 5 (sut/schedule c4 ex log today))))
+        mon    (log-on [] "2026-11-16")]
+    (assertions
+      "runs each training day on its two weekdays"
+      (days [] "2026-11-16")
+      => [["1A" "2026-11-16" nil] ["2A" "2026-11-17" nil] ["1B" "2026-11-19" nil]
+          ["2B" "2026-11-20" nil] ["1A" "2026-11-23" nil]]
+      "a missed day waits for today, and the next sessions take the training days after it"
+      (days mon "2026-11-18")
+      => [["1A" "2026-11-16" nil] ["2A" "2026-11-18" "2026-11-17"] ["1B" "2026-11-19" nil]
+          ["2B" "2026-11-20" nil] ["1A" "2026-11-23" nil]]
+      "an extra day moves the next sessions up a training day"
+      (days (-> mon (log-on "2026-11-17") (log-on "2026-11-18")) "2026-11-18")
+      => [["1A" "2026-11-16" nil] ["2A" "2026-11-17" nil] ["1B" "2026-11-18" nil]
+          ["2B" "2026-11-19" nil] ["1A" "2026-11-20" nil]]
+      "after a missed Thursday, the next session is due on the next training day, not its own weekday"
+      ;; 1B done late on Fri 20, so 2B is due Mon 23; on Wed 25 it is overdue
+      (let [shifted (-> mon (log-on "2026-11-17") (log-on "2026-11-20"))]
+        [(nth (days shifted "2026-11-25") 3)
+         (nth (days (log-on shifted "2026-11-24") "2026-11-24") 3)])
+      => [["2B" "2026-11-25" "2026-11-23"] ["2B" "2026-11-24" "2026-11-23"]])))
 
 (specification {:covers {`winterval.engine/adjust-sets "3f4715,308958"
                          `winterval.engine/sets-done   "ba1e6e"}} "adjust-sets"
@@ -653,7 +844,7 @@
     (map #(sut/day->date (sut/week-start (sut/date->day %))) ["2026-11-16" "2026-11-19" "2026-11-22"])
     => ["2026-11-16" "2026-11-16" "2026-11-16"]))
 
-(specification {:covers {`winterval.engine/work-weeks "37a8d3,4a5e0d"
+(specification {:covers {`winterval.engine/work-weeks "37a8d3,c20fdd"
                          `winterval.engine/rx-work    "8dc074,7e84de"}} "work-weeks"
   (let [wks (sut/work-weeks ex a2 "2026-11-23")]
     (assertions
@@ -661,18 +852,18 @@
       (first wks) => {:start "2026-11-16" :done 1056 :planned 0}
       "adds every plan's log into the same weeks: the old plan's week, then the new one's"
       (mapv :done (take 3 wks)) => [1056 900 0]
-      "counts only the current plan's unlogged sessions as planned"
-      (second wks) => {:start "2026-11-23" :done 900 :planned 920}
-      "keeps empty weeks, so a break shows as a gap"
+      "counts only the current plan's unlogged sessions as planned: Day B Tue 24, Day A Sat 28"
+      (second wks) => {:start "2026-11-23" :done 900 :planned 2120}
+      "keeps empty weeks, so a break shows as a gap: the missed Day B and the next Day A plan into Tue 1 Dec's week"
       (mapv (juxt :start :done :planned) (take 3 (sut/work-weeks ex a1 "2026-12-01")))
-      => [["2026-11-16" 1056 0] ["2026-11-23" 0 0] ["2026-11-30" 0 928]]
+      => [["2026-11-16" 1056 0] ["2026-11-23" 0 0] ["2026-11-30" 0 2416]]
       "counts the sets actually logged: one set fewer is less work"
       (< (:done (first (sut/work-weeks ex (update a1 :athlete/log sut/adjust-sets 0 :swing-heavy -1) "2026-11-16")))
          1056) => true
       "a fresh athlete has only planned work"
       (:done (first (sut/work-weeks ex model/athlete "2026-11-14"))) => 0)))
 
-(specification {:covers {`winterval.engine/plan-changes "0b498e,8e589a"}} "plan-changes"
+(specification {:covers {`winterval.engine/plan-changes "814620,62b8f5"}} "plan-changes"
   (assertions
     "marks the day each later plan took over, with its lifts"
     (sut/plan-changes ex a2 "2026-11-23") => [{:date "2026-11-20" :lifts ["Snatch" "Goblet squat"]}]

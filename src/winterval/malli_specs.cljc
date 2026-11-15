@@ -100,6 +100,10 @@
    ::day       [:map
                 [:day/label :string]
                 [:day/weekday ::weekday]
+                ;; which training day of the setup, and which of its two turns
+                ;; (0: lift 1 heavy; 1: swapped); absent in hand-written cycles
+                [:day/group {:optional true} nat-int?]
+                [:day/turn {:optional true} [:enum 0 1]]
                 [:day/slots [:vector :keyword]]]   ; track ids, in order
    ::on-done   [:enum :heavier :complexity :density]
    ::cycle     [:map
@@ -121,7 +125,9 @@
                 [:log/sets {:optional true} nat-int?]
                 [:log/note {:optional true} [:string {:min 1 :max 500}]]]
    ::log       [:vector ::log-entry]
-   ::prefs     [:map [:sound? :boolean] [:vibrate? :boolean]]
+   ;; :theme absent is :dark, the look before there was a choice
+   ::prefs     [:map [:sound? :boolean] [:vibrate? :boolean]
+                [:theme {:optional true} [:enum :dark :light :auto]]]
    ::athlete   [:map
                 [:athlete/bells-kg [:vector ::kg]]
                 [:athlete/cycle ::cycle]
@@ -163,10 +169,29 @@
                  [:lift/exercise :keyword]
                  [:lift/light-kg ::kg]
                  [:lift/heavy-kg ::kg]]
-   ;; Day A trains lift 1 heavy, lift 2 light, lift 3 heavy; Day B swaps
-   ::setup      [:map
+   ;; One training day, done on two weekdays: the first trains lift 1 heavy,
+   ;; lift 2 light, lift 3 heavy; the second swaps them
+   ::train-day  [:map
                  [:setup/lifts [:vector {:min 1 :max 3} ::lift]]
                  [:setup/days [:tuple ::weekday ::weekday]]]
+   ::setup      [:map
+                 [:setup/groups [:vector {:min 1 :max 3} ::train-day]]]
+   ;; a setup while the plan editor changes it: a training day may have any
+   ;; number of lifts and weekdays until it is saved
+   ::draft      [:map
+                 [:setup/groups [:vector [:map
+                                          [:setup/lifts [:vector ::lift]]
+                                          [:setup/days [:vector ::weekday]]]]]]
+   ;; one weekday of a setup's week
+   ::week-day   [:map
+                 [:weekday ::weekday]
+                 [:sessions [:vector [:map
+                                      [:group nat-int?]
+                                      [:label :string]
+                                      [:lifts [:vector [:map
+                                                        [:exercise :keyword]
+                                                        [:role ::role]
+                                                        [:kg ::kg]]]]]]]]
    ::plan-change [:map
                   [:athlete ::athlete]
                   [:kind [:enum :same :days :new]]]

@@ -37,13 +37,14 @@
    (str "Finished the lift? Tap " (str/replace (outcome-term :done) " " " ") ".")
    "Did fewer or more sets? Tap − or + to match."
    "Wrong tap? ↶ at the top takes it back."
-   "Missed a day? Just do it today."])
+   "Missed a day, or an extra one? Do the next session."])
 
 (def sections
   "The full guide, in order. :tab ties a section to the tab it explains."
   [{:id    :idea
     :title "The idea"
-    :items ["Pick 1 to 3 kettlebell lifts, each with a light and a heavy bell. Day A trains lift 1 heavy and lift 2 light; Day B swaps them."
+    :items ["A training day is 1 to 3 kettlebell lifts, each with a light and a heavy bell, done on two weekdays. Day 1A trains lift 1 heavy and lift 2 light; Day 1B swaps them."
+            "Want more lifts or more days? Add a second or third training day, each with its own lifts and two weekdays: say swings and cleans on Monday and Thursday (Days 1A and 1B), presses and get-ups on Tuesday and Friday (Days 2A and 2B)."
             "Light days grow a little each time you log them Done. Heavy days stay below that week's light work, so they feel crisp."
             "Each lift is a main exercise and a variation: a swing can be two-hand, one-arm, hand-to-hand or double; a press can be strict, push press, bottoms-up and more."
             "Ballistic lifts (swings, cleans, snatches) add sets done every minute on the minute. Grinds (presses, squats, deadlifts, rows, get-ups) add ladders or sets with rest."
@@ -59,14 +60,19 @@
                  ": next time repeats the same step. Stopping short isn't failing; the sets you did still count.")
             "The sets you log count in your history and charts. Tap the other button to take a tap back."
             "Missed a day? Nothing is skipped: the missed session waits on Today, marked with the day it was planned for, and the later sessions move with it."
+            "Extra day? Today always shows the next session, with the day it was planned for. Log it today and the sessions after it move up."
             "Each logged lift has a note field for anything worth remembering: grip, form, how it felt. It saves when you leave the field; clear it to remove the note. Notes show in Plan and History."
             "Logged a lift by mistake? Tap Undo on its card to reopen it."
             "After the last lift you get a summary of the session and the day of the next one."]}
    {:id    :plan
     :tab   :plan
     :title (tab-label :plan)
-    :items ["Your plan shows its lifts, their light and heavy bells, and your two training days."
-            "Change plan lets you pick other lifts (an exercise, then its variation), bells or days at any time. New lifts or bells start a new plan today; changing only the days keeps your progress."
+    :items ["Your plan shows your week, Monday to Sunday: the training day on each weekday, and each lift's bell, HEAVY or LIGHT. A training day's two weekdays swap HEAVY and LIGHT."
+            "Change plan shows each training day as a card. Tap two weekday chips to put it on them; a chip with a small number belongs to that other day, and tapping it moves the weekday here."
+            "Each lift row shows its bell on the A and B weekday, so you see HEAVY and LIGHT swap. Tap a lift to pick its exercise, variation and bells; + Add a lift and + Add training day add more."
+            "Shape › starts from how many training days, lifts per day and which weekdays, keeping lifts you already picked. A plan with nothing logged opens there."
+            "Above Save it says what saving does: moving training days to other weekdays keeps your progress; new lifts or bells start a new plan today. Anything to fix is listed there too."
+            "Sessions always run in order onto your training weekdays. Miss one and it waits; train on an extra day and the next session comes forward, with the rest moving up behind it."
             "Sessions lists every remaining session with its date. Logged lifts show their result; the rest assume Done, so a Partial lift or a missed day moves later sessions back."
             "Work over time puts every plan on one chart: kg moved per week, blue done and grey still planned. A dashed line marks each new plan, the amber line today. Tap a week for its numbers."
             "Plan history keeps every earlier plan with its dates, lifts and logged lifts, newest first."]}
@@ -84,6 +90,7 @@
     :title (tab-label :settings)
     :items ["Bells you own: the plan editor offers these."
             "Rest between sets for each lift, and timer beep and vibration."
+            (str "Theme: " (str/join ", " (map second v/themes)) ". Match phone follows your phone's light or dark setting.")
             "Backup and restore: copy your data somewhere safe, or paste a backup back in. Your data lives only on this phone."
             "Reset everything starts over; the ↶ button in the top bar can still take it back."]}
    {:id    :undo

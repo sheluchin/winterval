@@ -162,6 +162,46 @@
 
 ;; --- Actions -----------------------------------------------------------------
 
+(defn- drop-nth [v i] (into (subvec v 0 i) (subvec v (inc i))))
+
+(defn- new-lift
+  "A lift for the plan editor to add: the main variation of the first main
+  exercise not in the draft yet, on the two lightest bells you own."
+  [state]
+  (let [lifts (e/setup-lifts (:plan/draft state))
+        used  (set (map (comp :exercise/family m/exercises :lift/exercise) lifts))
+        ex    (or (some (fn [f] (when-not (used (:family/id f))
+                                  (:exercise/id (first (:family/variations f)))))
+                        m/families)
+                  (first (remove (set (map :lift/exercise lifts)) m/exercise-order)))
+        [l h] (sort (get-in state [:athlete :athlete/bells-kg]))]
+    {:lift/exercise ex :lift/light-kg (or l 16) :lift/heavy-kg (or h 24)}))
+
+(defn- spare-lifts
+  "`n` lifts not in the draft yet, each different, for the shape picker to
+  fill empty slots with."
+  [state n]
+  (loop [s state out []]
+    (if (= n (count out))
+      out
+      (let [l (new-lift s)]
+        (recur (update-in s [:plan/draft :setup/groups] conj {:setup/lifts [l] :setup/days []})
+               (conj out l))))))
+
+(defn- draft-shape
+  "The shape picker's starting choice: the draft's number of training days
+  and lifts per day, and its weekday layout when it is one of the offered."
+  [draft]
+  (let [gs (:setup/groups draft)
+        n  (min 3 (max 1 (count gs)))]
+    {:days   n
+     :lifts  (min 3 (max 1 (apply max 1 (map (comp count :setup/lifts) gs))))
+     :layout (or (first (keep-indexed (fn [i l] (when (= l (mapv :setup/days gs)) i)) (e/layouts n))) 0)}))
+
+(defn- fresh? [state]
+  (and (empty? (get-in state [:athlete :athlete/log]))
+       (empty? (get-in state [:athlete :athlete/history]))))
+
 (defn handle [state [action & args]]
   (case action
     :tab (assoc state :tab (first args))
@@ -275,36 +315,80 @@
                        (toast (str (v/pref-label k) " "
                                    (if (get-in state [:athlete :athlete/prefs k]) "off." "on.")))))
 
+    :set-theme (let [t (first args)]
+                 (-> state
+                     (assoc-in [:athlete :athlete/prefs :theme] t)
+                     (toast (str "Theme: " (v/theme-label t) "."))))
+
     :plan/toggle-past (update state :plan/show-past? not)
 
     ;; --- plan editor: the draft is view state; only :plan/save touches the athlete
-    :plan/edit   (-> state
-                     (assoc :plan/draft (e/cycle-setup (v/cycle* state)))
-                     (update :errors dissoc :plan))
-    :plan/cancel (-> state (dissoc :plan/draft) (update :errors dissoc :plan))
-    :plan/set-lift (let [[i k v] args]
-                     (assoc-in state [:plan/draft :setup/lifts i k]
-                               (if (= k :lift/exercise) (keyword "kb" (name (keyword v))) (js/parseFloat v))))
+    ;; a plan with nothing logged yet opens on the shape picker: building
+    ;; from scratch starts with how many days and lifts
+    :plan/edit   (let [draft (e/cycle-setup (v/cycle* state))]
+                   (-> state
+                       (assoc :plan/draft draft)
+                       (cond-> (fresh? state) (assoc :plan/shape (draft-shape draft)))
+                       (dissoc :plan/open)
+                       (update :errors dissoc :plan)))
+    :plan/cancel (-> state (dissoc :plan/draft :plan/open :plan/shape) (update :errors dissoc :plan))
+    :plan/set-lift (let [[g i k v] args]
+                     (assoc-in state [:plan/draft :setup/groups g :setup/lifts i k]
+                               (cond (= k :lift/exercise) (keyword "kb" (name (keyword v)))
+                                     (number? v)          v
+                                     :else                (js/parseFloat v))))
+    ;; --- shape picker: N days x M lifts on a weekday layout
+    :plan/shape-open  (assoc state :plan/shape (draft-shape (:plan/draft state)))
+    :plan/shape-close (dissoc state :plan/shape)
+    :plan/shape-set   (let [[k v] args
+                            shape (assoc (:plan/shape state) k v)]
+                        ;; another number of days has other layouts
+                        (assoc state :plan/shape (cond-> shape (= k :days) (assoc :layout 0))))
+    :plan/shape-apply (let [{:keys [days lifts layout]} (:plan/shape state)]
+                        (-> state
+                            (update :plan/draft e/reshape (get-in e/layouts [days layout]) lifts
+                                    (spare-lifts state (* days lifts)))
+                            (dissoc :plan/shape :plan/open)
+                            (update :errors dissoc :plan)))
+    ;; a weekday chip on a training day's card: on, or off again
+    :plan/toggle-day (let [[g wd] args
+                           mine? (some #{wd} (get-in state [:plan/draft :setup/groups g :setup/days]))]
+                       (-> state
+                           (update :plan/draft e/assign-day wd (when-not mine? g))
+                           (update :errors dissoc :plan)))
+    ;; a new training day opens its first lift's pickers
+    :plan/add-day (let [g (count (get-in state [:plan/draft :setup/groups]))]
+                    (-> state
+                        (update-in [:plan/draft :setup/groups] conj
+                                   {:setup/lifts [(new-lift state)] :setup/days []})
+                        (assoc :plan/open [:lift g 0])
+                        (update :errors dissoc :plan)))
+    :plan/remove-day (-> state
+                         (update-in [:plan/draft :setup/groups] drop-nth (first args))
+                         (dissoc :plan/open)
+                         (update :errors dissoc :plan))
     ;; picking a main exercise selects its main variation (or the first one
     ;; not already in the plan)
-    :plan/set-family (let [[i fam] args
-                           used (set (map :lift/exercise (get-in state [:plan/draft :setup/lifts])))
+    :plan/set-family (let [[g i fam] args
+                           used (set (map :lift/exercise (e/setup-lifts (:plan/draft state))))
                            vars (map :exercise/id (:family/variations (m/family-index (keyword fam))))]
-                       (assoc-in state [:plan/draft :setup/lifts i :lift/exercise]
+                       (assoc-in state [:plan/draft :setup/groups g :setup/lifts i :lift/exercise]
                                  (or (first (remove used vars)) (first vars))))
-    :plan/add-lift (let [lifts (get-in state [:plan/draft :setup/lifts])
-                         used  (set (map (comp :exercise/family m/exercises :lift/exercise) lifts))
-                         ex    (or (some (fn [f] (when-not (used (:family/id f))
-                                                   (:exercise/id (first (:family/variations f)))))
-                                         m/families)
-                                   (first (remove (set (map :lift/exercise lifts)) m/exercise-order)))
-                         [l h] (sort (get-in state [:athlete :athlete/bells-kg]))]
-                     (update-in state [:plan/draft :setup/lifts] conj
-                                {:lift/exercise ex :lift/light-kg (or l 16) :lift/heavy-kg (or h 24)}))
-    :plan/remove-lift (let [i (first args)]
-                        (update-in state [:plan/draft :setup/lifts]
-                                   #(into (subvec % 0 i) (subvec % (inc i)))))
-    :plan/set-day (let [[i d] args] (assoc-in state [:plan/draft :setup/days i] (keyword d)))
+    ;; adding a lift opens its pickers right away
+    :plan/add-lift (let [g (first args)
+                         i (count (get-in state [:plan/draft :setup/groups g :setup/lifts]))]
+                     (-> state
+                         (update-in [:plan/draft :setup/groups g :setup/lifts] conj (new-lift state))
+                         (assoc :plan/open [:lift g i])))
+    :plan/remove-lift (let [[g i] args]
+                        (-> state
+                            (update-in [:plan/draft :setup/groups g :setup/lifts] drop-nth i)
+                            (dissoc :plan/open)))
+    ;; one lift open at a time; tapping it again (or nil) closes it
+    :plan/open (let [target (first args)]
+                 (if (or (nil? target) (= target (:plan/open state)))
+                   (dissoc state :plan/open)
+                   (assoc state :plan/open target)))
     :plan/save
     (let [draft (:plan/draft state)
           errs  (e/setup-errors m/exercises draft)]
@@ -319,7 +403,7 @@
             state
             (-> state
                 (assoc :athlete athlete)
-                (dissoc :plan/draft :summary :cal/selected :chart/week)
+                (dissoc :plan/draft :plan/open :plan/shape :summary :cal/selected :chart/week)
                 (update :errors dissoc :plan)
                 (toast (case kind
                          :same "No changes to save."
@@ -418,7 +502,23 @@
 
 (defonce el (js/document.getElementById "app"))
 
-(defn render! [state] (r/render el (v/app state)))
+(defonce dark-mq (some-> js/window .-matchMedia (.call js/window "(prefers-color-scheme: dark)")))
+
+(defn- apply-theme!
+  "The .dark class on <html> and the browser bar's colour, from the theme
+  setting; Match phone follows the phone's own setting."
+  [state]
+  (let [dark? (case (get-in state [:athlete :athlete/prefs :theme] :dark)
+                :light false
+                :auto  (boolean (some-> dark-mq .-matches))
+                true)]
+    (.toggle (.-classList js/document.documentElement) "dark" dark?)
+    (some-> (js/document.querySelector "meta[name=theme-color]")
+            (.setAttribute "content" (if dark? "#14161a" "#ffffff")))))
+
+(defn render! [state]
+  (apply-theme! state)
+  (r/render el (v/app state)))
 
 (defn ^:dev/after-load reload! [] (render! @!state))
 
@@ -432,6 +532,7 @@
                    (render! new))
                  (render! new))))
   (.addEventListener js/document "keydown" on-key)
+  (some-> dark-mq (.addEventListener "change" #(render! @!state)))
   (js/setInterval tick! 250)
   (when (.-serviceWorker js/navigator)
     (-> (.register (.-serviceWorker js/navigator) "sw.js") (.catch (fn [_]))))

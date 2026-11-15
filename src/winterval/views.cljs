@@ -81,6 +81,18 @@
                          "text-lg" "font-medium" "leading-snug"]}
    :quick-num   {:class ["flex" "size-9" "shrink-0" "items-center" "justify-center" "rounded-full"
                          "bg-secondary" "text-lg" "font-semibold" "tabular-nums"]}
+   :week-list   {:class ["grid" "rounded-xl" "border"]}
+   :week-row    {:class ["grid" "grid-cols-[minmax(0,1fr)]" "gap-1.5" "border-b" "px-3" "py-2.5" "last:border-b-0"]}
+   ;; role | lift | bell: badges line up, so HEAVY and LIGHT trading places reads at a glance
+   :week-lift   {:class ["grid" "grid-cols-[4.5rem_minmax(0,1fr)_auto]" "items-center" "gap-2" "text-base"]}
+   :week-kg     {:class ["whitespace-nowrap" "font-medium" "tabular-nums"]}
+   :week-rest   {:class ["text-muted-foreground"]}
+   :week-day    {:class ["pt-0.5" "text-base" "font-semibold"]}
+   :week-tap    {:class ["min-h-11" "w-full" "cursor-pointer" "rounded-md" "text-left"
+                         "hover:bg-muted" "focus-visible:outline-2" "focus-visible:outline-ring"]}
+   ;; ! beats the button recipe's whitespace-nowrap and centring: long labels wrap
+   :choice      {:class ["h-auto" "min-h-11" "justify-start!" "whitespace-normal!" "py-2" "text-left"]}
+   :lift-edit   {:class ["grid" "gap-3" "rounded-lg" "bg-muted" "p-3"]}
    :two-col     {:class ["grid" "grid-cols-2" "gap-3"]}
    :stepper-value {:class ["w-10" "text-center" "text-2xl" "font-semibold"]}
    :timeline    {:class ["ml-1.5" "grid" "gap-5" "border-l" "border-border" "pl-5"]}
@@ -106,6 +118,50 @@
    :legend-swatch {:class ["inline-block" "size-3" "rounded-sm"]}
    :legend-rule {:class ["inline-block" "h-3.5" "w-0" "border-l-2"]}
    :readout     {:class ["font-semibold" "text-foreground" "tabular-nums"]}
+   ;; --- plan editor: week strip, day cards, weekday chips, tap pickers
+   :strip       {:class ["grid" "grid-cols-7" "gap-1" "text-center"]}
+   :strip-col   {:class ["grid" "gap-1"]}
+   :strip-head  {:class ["text-sm" "text-muted-foreground"]}
+   :strip-cell  {:class ["flex" "h-9" "items-center" "justify-center" "rounded-md" "text-sm" "font-semibold"
+                         "tabular-nums"]}
+   :strip-on    {:class ["bg-primary" "text-primary-foreground"]}
+   :strip-off   {:class ["bg-muted" "text-muted-foreground"]}
+   :day-card    {:class ["grid" "grid-cols-[minmax(0,1fr)]" "gap-3" "rounded-xl" "border" "bg-card" "p-3"]}
+   :day-fold    {:class ["flex" "min-h-12" "w-full" "items-center" "justify-between" "gap-3" "rounded-xl"
+                         "border" "bg-card" "px-3" "text-left" "text-muted-foreground" "hover:bg-muted"]}
+   :chips       {:class ["grid" "grid-cols-7" "gap-1"]}
+   :chips-wide  {:class ["col-span-7" "mt-1"]}
+   :chip        {:class ["flex" "h-12" "flex-col" "items-center" "justify-center" "rounded-md" "border"
+                         "text-base" "font-semibold" "leading-none"]}
+   :chip-mine   {:class ["border-transparent" "bg-pick" "text-pick-foreground"]}
+   :chip-other  {:class ["border-transparent" "bg-muted" "text-muted-foreground"]}
+   :chip-free   {:class ["bg-background" "hover:bg-muted"]}
+   :chip-sub    {:class ["mt-1" "text-xs" "font-medium"]}
+   :hint        {:class ["rounded-md" "bg-warn-soft" "px-3" "py-2" "text-sm" "font-medium" "text-warn"]}
+   :ok-note     {:class ["text-sm" "font-medium" "text-muted-foreground"]}
+   ;; lift | A | B: the HEAVY/LIGHT swap reads across a row
+   :lift-grid   {:class ["grid" "grid-cols-[minmax(0,1fr)_4rem_4rem]" "items-center" "gap-2"]}
+   :lift-tap    {:class ["min-h-12" "w-full" "rounded-md" "py-1" "text-left" "hover:bg-muted"]}
+   :lift-name   {:class ["block" "text-base" "font-medium" "leading-tight"]}
+   :rk          {:class ["inline-flex" "items-center" "gap-1.5" "text-base" "font-semibold" "tabular-nums"]}
+   :rbadge      {:class ["inline-flex" "size-5" "items-center" "justify-center" "rounded" "text-xs" "font-bold"]}
+   :rbadge-heavy {:class ["bg-primary" "text-primary-foreground"]}
+   :rbadge-light {:class ["border" "border-foreground"]}
+   :dashed      {:class ["min-h-11" "w-full" "rounded-lg" "border" "border-dashed" "border-input" "text-base"
+                         "text-muted-foreground" "hover:bg-muted"]}
+   :tap-grid    {:class ["grid" "grid-cols-4" "gap-1.5"]}
+   :tap-wrap    {:class ["flex" "flex-wrap" "gap-1.5"]}
+   :tap-bells   {:class ["grid" "grid-cols-[repeat(auto-fill,minmax(3rem,1fr))]" "gap-1.5"]}
+   :tap-label   {:class ["text-xs" "font-semibold" "tracking-wide" "text-muted-foreground"]}
+   :tap         {:class ["min-h-11" "rounded-md" "border" "px-1" "text-sm" "font-medium" "tabular-nums"]}
+   :tap-on      {:class ["border-transparent" "bg-primary" "text-primary-foreground"]}
+   :tap-free    {:class ["bg-background" "hover:bg-muted"]}
+   :tap-off     {:class ["border-transparent" "bg-muted" "text-muted-foreground" "opacity-60"]}
+   :seg         {:class ["grid" "grid-cols-3" "gap-1" "rounded-lg" "bg-muted" "p-1"]}
+   :seg-btn     {:class ["min-h-11" "rounded-md" "text-base" "font-medium" "text-muted-foreground"]}
+   :seg-on      {:class ["bg-background" "text-foreground" "shadow-sm"]}
+   :layout      {:class ["grid" "gap-2" "rounded-xl" "border" "bg-card" "p-3" "text-left" "hover:bg-muted"]}
+   :layout-on   {:class ["border-pick" "ring-2" "ring-pick"]}
    :full        {:class ["w-full"]}
    :grow        {:class ["min-w-0" "flex-1"]}
    :content-gap {:class ["grid" "gap-5"]}})
@@ -133,14 +189,15 @@
 
 (def tab-keys (into {} (map (fn [[k _ key]] [key k])) tabs))
 
-(def weekdays [[:mon "Monday"] [:tue "Tuesday"] [:wed "Wednesday"] [:thu "Thursday"]
-               [:fri "Friday"] [:sat "Saturday"] [:sun "Sunday"]])
+(def weekdays voc/weekdays)
 
 (defn weekday-name [k] (some (fn [[d n]] (when (= d k) n)) weekdays))
 
 (def prefs [[:sound? "Beep"] [:vibrate? "Vibrate"]])
 
 (defn pref-label [k] (some (fn [[p n]] (when (= p k) n)) prefs))
+
+(defn theme-label [k] (some (fn [[t n]] (when (= t k) n)) voc/themes))
 
 (def rest-options [30 45 60 90 120 180])
 
@@ -293,6 +350,8 @@
             (ui/button (sx :grow {:size :touch :on {:click [[:log id :done]]}})
                        (str mark " " label))))))))
 
+(declare schedule* today-date)
+
 (defn summary-card
   "Rule 4: a clear end to the session before moving on."
   [state session]
@@ -302,7 +361,7 @@
         day     (nth days (mod session (count days)))
         week    (inc (quot session (count days)))
         entries (filter #(= session (:log/session %)) log)
-        next    (:day (e/today cyc m/exercises log))]
+        next    (first (filter #(= (e/current-session cyc log) (:session %)) (schedule* state)))]
     (ui/card {:emphasis :ring}
       (ui/card-header {}
         (ui/card-title {} "Session complete")
@@ -323,8 +382,8 @@
               :hold          (str "Next time: " (e/fmt-rx (:rx step)) " again (top of this cycle)")
               :repeat        (str "Next time repeats " (e/fmt-rx (:rx step)))
               :follows-light "Next heavy session is set after your light day")]])
-        [:p (sx :muted) "Next session: Day " (:day/label next) ", "
-         (weekday-name (:day/weekday next)) "."])
+        (when next
+          [:p (sx :muted) "Next session: Day " (:day next) ", " (ch/fmt-date (:date next)) "."]))
       (ui/card-footer {}
         (ui/button (sx :full {:size :lg :on {:click [[:dismiss-summary]]}}) "Show next session")))))
 
@@ -342,7 +401,6 @@
         (ui/card-footer {}
           (ui/button (sx :full {:size :lg :on {:click [[:promote]]}}) "Move up a bell"))))))
 
-(declare schedule*)
 
 (defn today-view [state]
   (let [cyc     (cycle* state)
@@ -361,9 +419,16 @@
                (ui/button {:variant :outline :size :sm :on {:click [[:tab :guide]]}} "Quick start"))))
          [:div
           [:h2 (sx :h2) "Week " week " · Day " (:day/label day)]
-          (if-let [late (:late-from (first (filter #(= session (:session %)) (schedule* state))))]
-            [:p (sx :muted) "Missed " (ch/fmt-date late) ". Do it today; later sessions move with it."]
-            [:p (sx :muted) (weekday-name (:day/weekday day))])]
+          (let [row (first (filter #(= session (:session %)) (schedule* state)))]
+            (cond
+              (:late-from row)
+              [:p (sx :muted) "Missed " (ch/fmt-date (:late-from row)) ". Do it today; later sessions move with it."]
+              ;; a rest day, or training on an extra day: either is fine
+              (and row (pos? (compare (:date row) (today-date state))))
+              [:p (sx :muted) "Planned for " (ch/fmt-date (:date row))
+               ". Training today instead? Go ahead: later sessions move up."]
+              :else
+              [:p (sx :muted) (weekday-name (e/weekday (e/date->day (today-date state))))]))]
          (for [s slots] (slot-card state session s))]))))
 
 ;; --- Plan --------------------------------------------------------------------
@@ -417,8 +482,29 @@
    [:span (sx :strong-sm) (ex-name* exercise)]
    [:span (sx :num) light-kg " / " heavy-kg " kg"]])
 
-(defn- days-text [[a b]]
-  (str "Day A " (weekday-name a) " · Day B " (weekday-name b)))
+
+(defn- week-head [weekday text]
+  [:div [:span (sx :week-day) (subs (weekday-name weekday) 0 3)]
+   [:span (sx :muted) " · " text]])
+
+(defn- week-list
+  "The setup Monday to Sunday: which training day falls on each weekday, and
+  each lift's role and bell there. The swap between a day's two weekdays
+  shows as HEAVY and LIGHT trading places."
+  [setup]
+  [:ol (sx :week-list {:aria-label "Your week"})
+   (for [{:keys [weekday sessions]} (e/week-plan setup)]
+     [:li (sx (cond-> [:week-row] (empty? sessions) (conj :week-rest)) {:replicant/key (name weekday)})
+      (if (empty? sessions)
+        (week-head weekday "Rest")
+        (for [{:keys [label lifts]} sessions]
+          [:div (sx :stack-xs {:replicant/key label})
+           (week-head weekday (str "Day " label))
+           (for [{:keys [exercise role kg]} lifts]
+             [:div (sx :week-lift {:replicant/key (name exercise)})
+              [:span (role-badge role)]
+              [:span (ex-name* exercise)]
+              [:span (sx :week-kg) kg " kg"]])]))])])
 
 (defn- current-plan-card [{:keys [setup started]}]
   (ui/card {}
@@ -427,78 +513,236 @@
        (ui/card-title {} "Your plan")
        (ui/button {:variant :outline :size :sm :on {:click [[:plan/edit]]}} "Change plan")]
       (ui/card-description {}
-        (if started (str "Started " (ch/fmt-date started)) "Starts with your first logged lift")
-        " · " (days-text (:setup/days setup))))
-    (ui/card-content (sx :stack-tight)
-      [:div (sx :muted-xs) "Light / heavy bell"]
-      (map lift-line (:setup/lifts setup)))))
+        (if started (str "Started " (ch/fmt-date started)) "Starts with your first logged lift")))
+    (ui/card-content (sx :stack-sm)
+      (week-list setup))))
 
-(defn- kg-select [i k value bells]
-  (ui/select {:on {:change [[:plan/set-lift i k :event/target.value]]}}
-    (for [kg bells]
-      [:option {:value (str kg) :selected (= kg value)} (str kg " kg")])))
+;; --- Plan editor: one card per training day ----------------------------------
 
-(defn- family-select
-  "The main exercise, grouped by how it's trained."
-  [i value]
-  (let [fam (get-in m/exercises [value :exercise/family])]
-    (ui/select {:on {:change [[:plan/set-family i :event/target.value]]}}
-      (for [[kind label] [[:ballistic "Ballistic: every minute on the minute"]
-                          [:grind "Grind: ladders or sets with rest"]]]
-        [:optgroup {:label label :replicant/key (name kind)}
-         (for [f m/families
-               :when (= kind (:family/kind f))]
-           [:option {:value (name (:family/id f)) :selected (= (:family/id f) fam)}
-            (:family/name f)])]))))
+(defn- short-day [wd] (subs (weekday-name wd) 0 3))
 
-(defn- variation-select
-  "Variations of the chosen main exercise; ones already in the plan are off."
-  [i value used]
-  (let [fam (m/family-index (get-in m/exercises [value :exercise/family]))]
-    (ui/select {:on {:change [[:plan/set-lift i :lift/exercise :event/target.value]]}}
-      (for [{:exercise/keys [id variation]} (:family/variations fam)]
-        [:option {:value (name id) :selected (= id value)
-                  :disabled (and (used id) (not= id value))}
-         variation]))))
+(defn- owners
+  "weekday -> index of the training day on it, for the draft."
+  [groups]
+  (into {} (for [[g {:setup/keys [days]}] (map-indexed vector groups), wd days] [wd g])))
+
+(defn- week-strip
+  "Monday to Sunday at a glance: the training day and turn on each weekday."
+  [draft]
+  [:ol (sx :strip {:aria-label "Your week"})
+   (for [{:keys [weekday sessions]} (e/week-plan draft)
+         :let [label (str/join "/" (map :label sessions))]]
+     [:li (sx :strip-col {:replicant/key (name weekday)})
+      [:span (sx :strip-head) (subs (weekday-name weekday) 0 1)]
+      [:span (sx [:strip-cell (if (seq sessions) :strip-on :strip-off)]
+                 {:aria-label (str (weekday-name weekday) ": " (if (seq sessions) (str "Day " label) "Rest"))})
+       (if (seq sessions) label "–")]])])
+
+(defn- day-chips
+  "Seven weekday chips for training day `g`: tap one to put the day on it,
+  or to take it off again. A chip another day uses shows that day's number;
+  tapping it moves the weekday here."
+  [g days own]
+  [:div (sx :chips {:role "group" :aria-label (str "Day " (inc g) " weekdays")})
+   (for [[wd nm] weekdays
+         :let [o     (own wd)
+               mine? (= o g)
+               other (when (and o (not mine?)) (inc o))]]
+     [:button (sx [:chip (cond mine? :chip-mine other :chip-other :else :chip-free)]
+                  {:type "button" :replicant/key (name wd) :aria-pressed (boolean mine?)
+                   :aria-label (str nm (cond mine? ", on" other (str ", Day " other "'s. Move here") :else ", off"))
+                   :on {:click [[:plan/toggle-day g wd]]}})
+      (subs nm 0 1)
+      (when other [:span (sx :chip-sub) other])])
+   (let [k (count days)]
+     (when (not= 2 k)
+       [:p (sx [:hint :chips-wide] {:role "status"})
+        (case k
+          0 "Tap two weekdays for this day."
+          1 (str (short-day (first days)) " is A; the next weekday you tap becomes B.")
+          (str "On " k " weekdays: tap " (- k 2) " to take " (if (= 3 k) "it" "them") " off."))]))])
+
+(defn- role-kg [role kg]
+  [:span (sx :rk)
+   [:span (sx [:rbadge (if (= :heavy role) :rbadge-heavy :rbadge-light)] {:aria-hidden true})
+    (if (= :heavy role) "H" "L")]
+   kg])
+
+(defn- tap
+  "A small choice button: picked, free, or off (already in use)."
+  [{:keys [on? off? label aria key]} actions]
+  [:button (sx [:tap (cond on? :tap-on off? :tap-off :else :tap-free)]
+               {:type "button" :replicant/key (str key) :aria-pressed (boolean on?) :disabled (boolean off?)
+                :aria-label aria :on {:click actions}})
+   label])
+
+(defn- lift-editor
+  "Pickers for lift `i` of training day `g`: exercise, variation, then the
+  light and heavy bell, each one tap."
+  [g i {:keys [groups bells used]}]
+  (let [lifts (get-in groups [g :setup/lifts])
+        {:lift/keys [exercise light-kg heavy-kg]} (nth lifts i)
+        fam   (get-in m/exercises [exercise :exercise/family])
+        free? (fn [f] (some #(or (= exercise (:exercise/id %)) (not (used (:exercise/id %))))
+                            (:family/variations f)))
+        bell-row (fn [label k value]
+                   [:div (sx :stack-xs)
+                    [:span (sx :tap-label) label]
+                    [:div (sx :tap-bells)
+                     (for [kg bells]
+                       (tap {:on? (= kg value) :label kg :key kg :aria (str label " " kg " kg")}
+                            [[:plan/set-lift g i k kg]]))]])]
+    [:div (sx :lift-edit)
+     [:div (sx :between)
+      [:span (sx :strong-sm) "Lift " (inc i)]
+      [:span (sx :muted-xs) (if (even? i) "HEAVY on A, LIGHT on B" "LIGHT on A, HEAVY on B")]]
+     [:div (sx :tap-grid)
+      (for [f m/families]
+        (tap {:on? (= fam (:family/id f)) :off? (not (free? f)) :label (:family/name f) :key (:family/id f)}
+             [[:plan/set-family g i (name (:family/id f))]]))]
+     (let [vars (:family/variations (m/family-index fam))]
+       (when (> (count vars) 1)
+         [:div (sx :tap-wrap {:role "group" :aria-label "Variation"})
+          (for [{:exercise/keys [id variation]} vars]
+            (tap {:on? (= id exercise) :off? (and (used id) (not= id exercise)) :label variation :key id}
+                 [[:plan/set-lift g i :lift/exercise (name id)]]))]))
+     (bell-row "LIGHT" :lift/light-kg light-kg)
+     (bell-row "HEAVY" :lift/heavy-kg heavy-kg)
+     [:div (sx :between)
+      (if (> (count lifts) 1)
+        (ui/button {:variant :ghost :size :sm :on {:click [[:plan/remove-lift g i]]}} "Remove lift")
+        [:span])
+      (ui/button {:variant :outline :size :sm :on {:click [[:plan/open nil]]}} "Done")]]))
+
+(defn- lift-rows
+  "Training day `g`'s lifts with their role and bell on its A and B weekday,
+  side by side, so the swap reads across each row."
+  [g {:setup/keys [lifts days]} {:keys [open] :as edit}]
+  (let [[a b] days]
+    [:div (sx :stack-xs)
+     [:div (sx [:lift-grid :muted-xs])
+      [:span "Lift"]
+      [:span "A · " (if a (short-day a) "?")]
+      [:span "B · " (if b (short-day b) "?")]]
+     (for [[i {:lift/keys [exercise light-kg heavy-kg]}] (map-indexed vector lifts)
+           :let [kg  (fn [r] (if (= :heavy r) heavy-kg light-kg))
+                 ra  (e/role-in-turn i 0)
+                 rb  (e/role-in-turn i 1)
+                 {:exercise/keys [family variation]} (m/exercises exercise)
+                 t   [:lift g i]]]
+       [:div (sx :stack-xs {:replicant/key (str i)})
+        [:button (sx [:lift-grid :lift-tap]
+                     {:type "button" :aria-expanded (= t open)
+                      :aria-label (str (ex-name* exercise) ": A " (name ra) " " (kg ra) " kg, B "
+                                       (name rb) " " (kg rb) " kg. Change")
+                      :on {:click [[:plan/open t]]}})
+         [:span (sx :grow)
+          [:span (sx :lift-name) (get-in m/family-index [family :family/name] (ex-name* exercise))]
+          [:span (sx :muted-xs) variation]]
+         (role-kg ra (kg ra))
+         (if b (role-kg rb (kg rb)) [:span (sx :muted) "–"])]
+        (when (= t open) (lift-editor g i edit))])]))
+
+(defn- day-card [g {:setup/keys [lifts days] :as grp} {:keys [open groups own] :as edit}]
+  (let [title (str "Day " (inc g))]
+    (if (and open (not= g (second open)))
+      ;; another day's lift is open: this one folds to a line
+      [:button (sx :day-fold {:type "button" :replicant/key (str "d" g) :on {:click [[:plan/open nil]]}})
+       [:span (sx :h3) title]
+       [:span (sx :muted-xs)
+        (if (seq days) (str/join " + " (map short-day days)) "No weekdays")
+        " · " (count lifts) (if (= 1 (count lifts)) " lift" " lifts")]]
+      [:section (sx :day-card {:replicant/key (str "d" g) :aria-label title})
+       [:div (sx :between)
+        [:h3 (sx :h3) title]
+        (when (> (count groups) 1)
+          (ui/button {:variant :ghost :size :sm :on {:click [[:plan/remove-day g]]}} "Remove day"))]
+       (day-chips g days own)
+       (if (seq lifts)
+         (lift-rows g grp edit)
+         [:p (sx :hint) "No lifts yet. Add one, or remove " title "."])
+       (when (< (count lifts) 3)
+         [:button (sx :dashed {:type "button" :on {:click [[:plan/add-lift g]]}}) "+ Add a lift"])])))
+
+(defn- seg
+  "A row of 1 2 3 for the shape picker."
+  [label k value]
+  [:div (sx :stack-xs)
+   [:span (sx :strong-sm) label]
+   [:div (sx :seg {:role "group" :aria-label label})
+    (for [n [1 2 3]]
+      [:button (sx [:seg-btn (when (= n value) :seg-on)]
+                   {:type "button" :replicant/key (str n) :aria-pressed (= n value)
+                    :on {:click [[:plan/shape-set k n]]}})
+       n])]])
+
+(defn- shape-picker
+  "Building from scratch: how many training days, lifts on each, and which
+  weekdays. Applying keeps the lifts already picked in their slots."
+  [{:keys [days lifts layout]}]
+  [:div (sx :stack)
+   [:p (sx :muted) "Start with the shape of your week, then pick the lifts."]
+   (seg "Training days" :days days)
+   (seg "Lifts per day" :lifts lifts)
+   [:div (sx :stack-tight)
+    [:span (sx :strong-sm) "Weekdays"]
+    (for [[i l] (map-indexed vector (e/layouts days))
+          :let [on? (= i layout)]]
+      [:button (sx [:layout (when on? :layout-on)]
+                   {:type "button" :replicant/key (str i) :aria-pressed on?
+                    :on {:click [[:plan/shape-set :layout i]]}})
+       [:span (sx :strong-sm) (str/join ", " (map #(str/join " + " (map short-day %)) l))]
+       (week-strip {:setup/groups (mapv (fn [d] {:setup/lifts [] :setup/days d}) l)})])]
+   (ui/button (sx :full {:size :lg :on {:click [[:plan/shape-apply]]}})
+     "Next: pick " (* days lifts) (if (= 1 (* days lifts)) " lift" " lifts"))
+   (ui/button (sx :full {:variant :ghost :on {:click [[:plan/shape-close]]}}) "Back to the days")])
+
+(defn- save-note
+  "What Save will do, before it's tapped."
+  [state draft]
+  (let [cyc (cycle* state)]
+    (case (e/save-kind (e/cycle-setup cyc) draft)
+      :same [:p (sx :muted-xs) "No changes yet."]
+      :days [:p (sx :ok-note) "Keeps your progress: only weekdays move."]
+      :new  [:p (sx :hint) (if (seq (log* state))
+                             "Starts a new plan today: lifts or bells changed, so progress resets."
+                             "Replaces the plan. Nothing is logged yet, so nothing is lost.")])))
 
 (defn- plan-editor [state]
-  (let [{:setup/keys [lifts days]} (:plan/draft state)
-        bells (sort (distinct (concat (get-in state [:athlete :athlete/bells-kg])
-                                      (mapcat (juxt :lift/light-kg :lift/heavy-kg) lifts))))
-        used  (set (map :lift/exercise lifts))]
+  (let [draft  (:plan/draft state)
+        groups (:setup/groups draft)
+        lifts  (mapcat :setup/lifts groups)
+        errs   (e/setup-errors m/exercises draft)
+        edit   {:open   (:plan/open state)
+                :groups groups
+                :own    (owners groups)
+                :bells  (sort (distinct (concat (get-in state [:athlete :athlete/bells-kg])
+                                                (mapcat (juxt :lift/light-kg :lift/heavy-kg) lifts))))
+                :used   (set (map :lift/exercise lifts))}]
     (ui/card {:emphasis :ring}
       (ui/card-header {}
-        (ui/card-title {} "Change plan")
-        (ui/card-description {}
-          "Pick 1 to 3 lifts. Day A trains lift 1 heavy and lift 2 light; Day B swaps them. "
-          "New lifts or bells start a new plan today and keep the old one in Plan history. "
-          "Changing only the days keeps your progress."))
-      (ui/card-content (sx :stack)
-        (for [[i {:lift/keys [exercise light-kg heavy-kg]}] (map-indexed vector lifts)]
-          [:div (sx :stack-sm {:replicant/key (str "lift" i)})
-           [:div (sx :between)
-            [:div (sx :strong-sm) "Lift " (inc i)]
-            (when (> (count lifts) 1)
-              (ui/button {:variant :ghost :size :sm :on {:click [[:plan/remove-lift i]]}} "Remove"))]
-           [:div (sx :two-col)
-            (ui/label {} "Exercise" (family-select i exercise))
-            (ui/label {} "Variation" (variation-select i exercise used))]
-           [:div (sx :two-col)
-            (ui/label {} "Light bell" (kg-select i :lift/light-kg light-kg bells))
-            (ui/label {} "Heavy bell" (kg-select i :lift/heavy-kg heavy-kg bells))]])
-        (when (< (count lifts) 3)
-          (ui/button {:variant :outline :on {:click [[:plan/add-lift]]}} "Add a lift"))
-        [:div (sx :two-col)
-         (for [[i label] [[0 "Day A"] [1 "Day B"]]]
-           (ui/label {:replicant/key label} label
-             (ui/select {:on {:change [[:plan/set-day i :event/target.value]]}}
-               (for [[d n] weekdays]
-                 [:option {:value (name d) :selected (= d (nth days i))} n]))))]
-        (for [msg (get-in state [:errors :plan])]
-          [:p (sx :error {:replicant/key msg}) msg]))
-      (ui/card-footer (sx :stack-sm)
-        (ui/button (sx :full {:size :lg :on {:click [[:plan/save]]}}) "Save plan")
-        (ui/button (sx :full {:variant :ghost :on {:click [[:plan/cancel]]}}) "Cancel")))))
+        [:div (sx :between)
+         (ui/card-title {} (if (:plan/shape state) "Shape of your week" "Change plan"))
+         (when-not (:plan/shape state)
+           (ui/button {:variant :outline :size :sm :on {:click [[:plan/shape-open]]}} "Shape ›"))])
+      (if-let [shape (:plan/shape state)]
+        (ui/card-content {} (shape-picker shape))
+        (list
+         (ui/card-content (sx :stack-sm)
+           (week-strip draft)
+           (for [[g grp] (map-indexed vector groups)]
+             (day-card g grp edit))
+           (when (< (count groups) 3)
+             [:button (sx :dashed {:type "button" :on {:click [[:plan/add-day]]}}) "+ Add training day"]))
+         (ui/card-footer (sx :stack-sm)
+           (if (seq errs)
+             [:div (sx :stack-xs {:role "status"})
+              [:p (sx :strong-sm) "Fix " (count errs) (if (= 1 (count errs)) " thing" " things") " to save:"]
+              (for [msg errs] [:p (sx :error {:replicant/key msg :role nil}) msg])]
+             (save-note state draft))
+           (ui/button (sx :full {:size :lg :disabled (boolean (seq errs)) :on {:click [[:plan/save]]}})
+             "Save plan")
+           (ui/button (sx :full {:variant :ghost :on {:click [[:plan/cancel]]}}) "Cancel")))))))
 
 (defn- date-y [d] (str (ch/fmt-date d) " " (subs d 0 4)))
 
@@ -539,7 +783,7 @@
            [:span (sx :muted-xs)
             (str sessions " session" (when (not= 1 sessions) "s")
                  (case reason :completed " · completed" :changed " · changed" ""))]]
-          (map lift-line (:setup/lifts setup))
+          (map lift-line (e/setup-lifts setup))
           (when (and past (seq (:log past))) (past-log (:cycle past) (:log past)))]])]]))
 
 (defn- fmt-kg [n]
@@ -690,7 +934,7 @@
 (defn- chart-lifts
   "One chart per lift in the current plan, in plan order."
   [cyc]
-  (for [{:lift/keys [exercise]} (:setup/lifts (e/cycle-setup cyc))]
+  (for [{:lift/keys [exercise]} (e/setup-lifts (e/cycle-setup cyc))]
     [exercise (ex-name* exercise)]))
 
 (defn- reps-chart [sched week [ex-id title]]
@@ -804,6 +1048,18 @@
                                 :on {:change [[:toggle-pref k]]}})]
          label]))))
 
+(defn- theme-card [state]
+  (let [cur (get-in state [:athlete :athlete/prefs :theme] :dark)]
+    (ui/card {}
+      (ui/card-header {} (ui/card-title {} "Theme"))
+      (ui/card-content {}
+        [:div (sx :seg {:role "group" :aria-label "Theme"})
+         (for [[k label] voc/themes]
+           [:button (sx [:seg-btn (when (= k cur) :seg-on)]
+                        {:type "button" :replicant/key (name k) :aria-pressed (= k cur)
+                         :on {:click [[:set-theme k]]}})
+            label])]))))
+
 (defn- folded [title & body]
   (into [:details (sx :details)] (cons [:summary (sx :summary-el) title] body)))
 
@@ -813,6 +1069,7 @@
    (bells-card state)
    (schedule-card state)
    (timer-card state)
+   (theme-card state)
    (folded "Backup and restore"
      [:div (sx :content-gap)
       [:p (sx :muted) "Your data lives on this phone only. Copy this text somewhere safe."]
