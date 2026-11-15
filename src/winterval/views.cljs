@@ -1070,6 +1070,13 @@
    (schedule-card state)
    (timer-card state)
    (theme-card state)
+   ;; set once at start by app/request-persist!: true, false, or absent
+   ;; where the browser can't be asked (plain http)
+   [:p (sx :muted {:role "status"})
+    (case (:storage/persisted state)
+      true  "Your data is kept on this phone even when it runs low on space."
+      false "This phone may clear your data when it runs low on space. Copy a backup now and then."
+      "Your data isn't protected from clean-ups on this address. Open the app from https://gym.local, or copy a backup.")]
    (folded "Backup and restore"
      [:div (sx :content-gap)
       [:p (sx :muted) "Your data lives on this phone only. Copy this text somewhere safe."]

@@ -23,8 +23,8 @@
     "a calendar term reads as its mark then its legend word"
     (sut/cal-term :open) => "… In progress"))
 
-(specification {:covers {`winterval.guide/sections "bcd568"
-                         `winterval.guide/text "9dbbe3,cba13e"
+(specification {:covers {`winterval.guide/sections "0dc73a"
+                         `winterval.guide/text "9dbbe3,f8f4cd"
                          `winterval.vocab/tabs "d28265"
                          `winterval.vocab/outcomes "0509ba"
                          `winterval.vocab/cal-marks "3c281d"

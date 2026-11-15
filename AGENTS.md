@@ -34,4 +34,22 @@ guide section for the screen you touched.
 - Engine and builders are pure `>defn`s with fulcro-spec specs sealed with
   `:covers` (fully qualified symbols; `reseal!` needs an absolute path).
 - Styles and component attributes are maps (`views/styles`, `ui/recipes`).
-- Tasks: `bb test`, `bb dev`, `bb release`, `bb serve`, `bb plan`.
+- Tasks: `bb test`, `bb dev`, `bb release`, `bb serve`, `bb plan`, `bb certs`, `bb deploy`.
+
+## Hosting
+
+The phone uses the app at https://gym.local: an nginx container on the
+home server, defined by `deploy/site.edn` and `deploy/nginx.conf`
+and run by `bb deploy` (code in `bb/site.clj`). Keep it reproducible: change
+those files and rerun the task, never the server by hand.
+
+- `bb certs` makes a local CA and the server certificate in `deploy/certs/`
+  (git-ignored: private keys). The phone trusts the CA once; a new CA means
+  installing it on the phone again.
+- `bb deploy` builds, renews the certificate when due, rsyncs to the server
+  over one SSH connection, reloads or recreates the container, and checks
+  the live build. `bb deploy --local` runs the same container here on 8443.
+- The `gym.local` name is published from `the LAN DNS repo`
+  (`its hosts file`, `its name task`).
+- The phone's data belongs to the origin `https://gym.local`. Changing the
+  host or port strands it there: move it with Settings → Backup first.

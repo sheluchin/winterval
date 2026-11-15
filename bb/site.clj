@@ -1,0 +1,199 @@
+(ns site
+  "Hosting the release build: a local certificate authority, and an nginx
+  container serving public/ over HTTPS, on the home server or on this
+  machine. Settings live in deploy/site.edn, nginx's in deploy/nginx.conf.
+
+  Why HTTPS on a LAN: the service worker (offline use) and the browser's
+  persistent-storage grant only exist in a secure context, and the phone's
+  data belongs to one origin, so the address must not change.
+
+  Private keys stay in deploy/certs/ (git-ignored). Everything else is
+  rebuilt from git: `bb certs` makes what's missing, `bb deploy` does the
+  rest and is safe to rerun."
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]
+            [clojure.edn :as edn]
+            [clojure.string :as str]))
+
+(def cert-dir "deploy/certs")
+(def stage-dir "target/deploy")
+(def label "winterval.config")
+
+(defn config [] (edn/read-string (slurp "deploy/site.edn")))
+
+(defn- cert [f] (str cert-dir "/" f))
+
+(defn- ok? [& cmd] (zero? (:exit (apply p/shell {:continue true :out :string :err :string} cmd))))
+
+(defn- out [& cmd] (str/trim (:out (apply p/shell {:out :string :err :string} cmd))))
+
+;; --- Certificates ---------------------------------------------------------------
+
+(def leaf-days
+  "Chrome caps publicly trusted certificates at 398 days; staying under it
+  costs nothing. `bb deploy` renews the certificate 30 days before it ends."
+  397)
+
+(defn- make-ca! []
+  (fs/create-dirs cert-dir)
+  (p/shell "openssl" "req" "-x509" "-new" "-nodes"
+           "-newkey" "ec" "-pkeyopt" "ec_paramgen_curve:prime256v1"
+           "-keyout" (cert "ca.key") "-out" (cert "ca.crt") "-days" "3650"
+           "-subj" "/CN=winterval local CA"
+           "-addext" "basicConstraints=critical,CA:TRUE"
+           "-addext" "keyUsage=critical,keyCertSign,cRLSign")
+  (fs/set-posix-file-permissions (cert "ca.key") "rw-------")
+  (println "New CA in" cert-dir ". Install ca.crt on the phone once: see `bb certs --help`."))
+
+(defn- leaf-ok?
+  "The server certificate exists, names `host`, comes from the current CA,
+  and has more than 30 days left."
+  [host]
+  (and (fs/exists? (cert "server.crt"))
+       (ok? "openssl" "verify" "-CAfile" (cert "ca.crt") (cert "server.crt"))
+       (ok? "openssl" "x509" "-checkend" (str (* 30 24 3600)) "-noout" "-in" (cert "server.crt"))
+       (str/includes? (out "openssl" "x509" "-noout" "-ext" "subjectAltName" "-in" (cert "server.crt"))
+                      (str "DNS:" host))))
+
+(defn- make-leaf! [host]
+  (let [ext (str (fs/create-temp-file {:prefix "winterval-ext"}))
+        csr (str (fs/create-temp-file {:prefix "winterval-csr"}))]
+    (spit ext (str "subjectAltName=DNS:" host "\n"
+                   "basicConstraints=critical,CA:FALSE\n"
+                   "keyUsage=critical,digitalSignature\n"
+                   "extendedKeyUsage=serverAuth\n"))
+    (p/shell "openssl" "req" "-new" "-nodes"
+             "-newkey" "ec" "-pkeyopt" "ec_paramgen_curve:prime256v1"
+             "-keyout" (cert "server.key") "-out" csr "-subj" (str "/CN=" host))
+    (p/shell "openssl" "x509" "-req" "-in" csr "-CA" (cert "ca.crt") "-CAkey" (cert "ca.key")
+             "-CAcreateserial" "-out" (cert "server.crt") "-days" (str leaf-days) "-extfile" ext)
+    (fs/set-posix-file-permissions (cert "server.key") "rw-------")
+    (fs/delete-if-exists ext)
+    (fs/delete-if-exists csr)
+    (println "New certificate for" host)))
+
+(defn ensure-certs!
+  "The CA if there is none, and a server certificate for `host` unless the
+  current one is still good (or `force`)."
+  [host force]
+  (when-not (and (fs/exists? (cert "ca.crt")) (fs/exists? (cert "ca.key")))
+    (make-ca!))
+  (when (or force (not (leaf-ok? host)))
+    (make-leaf! host)))
+
+(defn certs
+  "Make the local CA (once) and a certificate for deploy/site.edn's :host.
+
+  Install the CA on the phone once, then every certificate it signs is
+  trusted: open https://<host>/ca.crt (accept the warning this one time),
+  then Android Settings → Security → Encryption & credentials → Install a
+  certificate → CA certificate, and pick the downloaded file."
+  {:org.babashka/cli {:spec {:force {:coerce :boolean :desc "Make a new server certificate even if the current one is good"}}}}
+  [{:keys [force]}]
+  (let [{:keys [host]} (config)]
+    (ensure-certs! host force)
+    (println (out "openssl" "x509" "-noout" "-subject" "-enddate" "-in" (cert "server.crt")))
+    (println "CA" (out "openssl" "x509" "-noout" "-fingerprint" "-sha256" "-in" (cert "ca.crt")))))
+
+;; --- Container --------------------------------------------------------------------
+
+(defn- sh-quote [s] (str "'" (str/replace (str s) "'" "'\\''") "'"))
+
+(defn- mounts [dir]
+  ["-v" (str dir "/site:/usr/share/nginx/html:ro")
+   ;; directories, not single files: rsync replaces files by renaming, and a
+   ;; single-file bind mount would keep showing the old one
+   "-v" (str dir "/conf:/etc/nginx/conf.d:ro")
+   "-v" (str dir "/certs:/etc/nginx/certs:ro")])
+
+(defn- run-args
+  "`docker run` arguments for the container, labelled with a hash of
+  themselves so a rerun can tell whether the container is still current."
+  [{:keys [container image]} port dir]
+  (let [args (concat ["-d" "--name" container "--restart" "unless-stopped" "-p" (str port ":443")]
+                     (mounts dir) [image])
+        h    (format "%08x" (hash (vec args)))]
+    (concat ["--label" (str label "=" h)] args)))
+
+(defn- apply-script
+  "Shell script that checks the nginx config, then reloads the container if
+  it already runs with these settings, or (re)creates it."
+  [{:keys [container image] :as cfg} port dir]
+  (let [args (run-args cfg port dir)
+        want (second (str/split (second args) #"="))
+        q    #(str/join " " (map sh-quote %))]
+    (str "set -eu\n"
+         "docker run --rm --entrypoint nginx " (q (mounts dir)) " " (sh-quote image) " -t -q\n"
+         "have=$(docker inspect -f '{{index .Config.Labels \"" label "\"}}' " (sh-quote container) " 2>/dev/null || true)\n"
+         "running=$(docker inspect -f '{{.State.Running}}' " (sh-quote container) " 2>/dev/null || true)\n"
+         "if [ \"$have\" = " (sh-quote want) " ] && [ \"$running\" = true ]; then\n"
+         "  docker exec " (sh-quote container) " nginx -s reload && echo 'nginx reloaded'\n"
+         "else\n"
+         "  docker rm -f " (sh-quote container) " >/dev/null 2>&1 || true\n"
+         "  docker run " (q args) " >/dev/null && echo 'container started'\n"
+         "fi\n")))
+
+(defn- stage!
+  "target/deploy/: the site (public/ plus the CA certificate to install),
+  nginx's config and the server certificate, laid out as on the server."
+  []
+  (fs/delete-tree stage-dir)
+  (fs/copy-tree "public" (str stage-dir "/site"))
+  (fs/copy (cert "ca.crt") (str stage-dir "/site/ca.crt"))
+  (fs/create-dirs (str stage-dir "/conf"))
+  (fs/copy "deploy/nginx.conf" (str stage-dir "/conf/default.conf"))
+  (fs/create-dirs (str stage-dir "/certs"))
+  (doseq [f ["server.crt" "server.key"]]
+    (fs/copy (cert f) (str stage-dir "/certs/" f))))
+
+(defn- build-id [html]
+  (second (re-find #"name=\"winterval-build\" content=\"([^\"]+)\"" html)))
+
+(defn- verify!
+  "Fetch the page through HTTPS, trusting only our CA, and check it is the
+  build just deployed."
+  [host port resolve-ip]
+  (let [want (build-id (slurp "public/index.html"))
+        url  (str "https://" host (when (not= 443 port) (str ":" port)) "/")
+        cmd  (cond-> ["curl" "-sS" "--max-time" "5" "--cacert" (cert "ca.crt")]
+               resolve-ip (into ["--resolve" (str host ":" port ":" resolve-ip)])
+               true       (conj url))]
+    (loop [i 0]
+      (let [r   (apply p/shell {:continue true :out :string :err :string} cmd)
+            got (build-id (:out r))]
+        (cond (= want got) (println "Live at" url "build" got)
+              (< i 10)     (do (Thread/sleep 500) (recur (inc i)))
+              :else        (throw (ex-info (str "Deployed, but " url " doesn't serve build " want
+                                                ": " (or got (str/trim (:err r)))) {})))))))
+
+(defn deploy
+  "Build the release, then serve it over HTTPS from an nginx container on
+  the server in deploy/site.edn (or here with --local), and check it's live.
+  Safe to rerun: certificates are renewed when due, files synced, and the
+  container reloaded, or recreated when its settings changed."
+  {:org.babashka/cli {:spec {:build {:coerce :boolean :default true :negatable true
+                                     :desc "Run `bb release` (with tests) first"}
+                             :local {:coerce :boolean
+                                     :desc "Run the container on this machine (see :local in deploy/site.edn)"}}}}
+  [{:keys [build local]}]
+  (let [{:keys [host ssh dir port] :as cfg} (config)]
+    (when build (p/shell "bb" "release"))
+    (ensure-certs! host false)
+    (stage!)
+    (if local
+      ;; rsync into place like on the server, so the running container's
+      ;; directory mounts stay the same directories
+      (let [{lport :port ldir :dir} (:local cfg)
+            ldir (str (fs/absolutize ldir))]
+        (fs/create-dirs ldir)
+        (p/shell "rsync" "-a" "--delete" (str stage-dir "/") (str ldir "/"))
+        (p/shell "sh" "-c" (apply-script cfg lport ldir))
+        (verify! host lport "127.0.0.1"))
+      (let [;; one SSH connection for every step: one key touch
+            ctl ["-o" "ControlMaster=auto" "-o" (str "ControlPath=" (fs/temp-dir) "/winterval-ssh-%C")
+                 "-o" "ControlPersist=60"]]
+        (apply p/shell "ssh" (concat ctl [ssh "mkdir" "-p" dir]))
+        (p/shell "rsync" "-a" "--delete" "-e" (str/join " " (cons "ssh" ctl))
+                 (str stage-dir "/") (str ssh ":" dir "/"))
+        (apply p/shell {:in (apply-script cfg port dir)} "ssh" (concat ctl [ssh "sh" "-s"]))
+        (verify! host port nil)))))

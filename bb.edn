@@ -9,5 +9,7 @@
          dev     {:exec-fn tasks/dev}
          release {:exec-fn tasks/release}
          serve   {:exec-fn tasks/serve}
+         certs   {:exec-fn site/certs}
+         deploy  {:exec-fn site/deploy}
          plan    {:exec-fn tasks/plan}
          clean   {:exec-fn tasks/clean}}}

@@ -92,6 +92,7 @@
             "Rest between sets for each lift, and timer beep and vibration."
             (str "Theme: " (str/join ", " (map second v/themes)) ". Match phone follows your phone's light or dark setting.")
             "Backup and restore: copy your data somewhere safe, or paste a backup back in. Your data lives only on this phone."
+            "Above Backup, a line says whether the phone has agreed to keep your data when it runs low on space. It can only agree when the app is opened over https, as at https://gym.local."
             "Reset everything starts over; the ↶ button in the top bar can still take it back."]}
    {:id    :undo
     :title "Undo"

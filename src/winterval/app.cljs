@@ -522,6 +522,16 @@
 
 (defn ^:dev/after-load reload! [] (render! @!state))
 
+(defn- request-persist!
+  "Ask the browser not to clear this app's storage under space pressure.
+  Only exists over HTTPS; Settings shows the answer."
+  []
+  (when-let [s (some-> js/navigator .-storage)]
+    (when (.-persist s)
+      (-> (.persist s)
+          (.then #(swap! !state assoc :storage/persisted (boolean %)))
+          (.catch (fn [_]))))))
+
 (defn init []
   (r/set-dispatch! dispatch!)
   (add-watch !state ::render
@@ -533,6 +543,7 @@
                  (render! new))))
   (.addEventListener js/document "keydown" on-key)
   (some-> dark-mq (.addEventListener "change" #(render! @!state)))
+  (request-persist!)
   (js/setInterval tick! 250)
   (when (.-serviceWorker js/navigator)
     (-> (.register (.-serviceWorker js/navigator) "sw.js") (.catch (fn [_]))))
