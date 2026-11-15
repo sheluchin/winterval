@@ -5,6 +5,9 @@
 ;; `its name task`).
 {:host      "gym.local"
  :port      443
+ ;; The server's own nginx holds 127.0.0.1:443, so publish on the LAN address
+ ;; only: the one gym.local points to in the LAN DNS repo's its hosts file
+ :bind      "192.0.2.1"
  :ssh       "server"                       ; ~/.ssh/config host
  :dir       "/srv/winterval" ; on the server: site/, nginx.conf, certs/
  :container "winterval"

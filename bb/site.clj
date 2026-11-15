@@ -109,8 +109,9 @@
 (defn- run-args
   "`docker run` arguments for the container, labelled with a hash of
   themselves so a rerun can tell whether the container is still current."
-  [{:keys [container image]} port dir]
-  (let [args (concat ["-d" "--name" container "--restart" "unless-stopped" "-p" (str port ":443")]
+  [{:keys [container image]} bind port dir]
+  (let [args (concat ["-d" "--name" container "--restart" "unless-stopped"
+                      "-p" (str (when bind (str bind ":")) port ":443")]
                      (mounts dir) [image])
         h    (format "%08x" (hash (vec args)))]
     (concat ["--label" (str label "=" h)] args)))
@@ -118,8 +119,8 @@
 (defn- apply-script
   "Shell script that checks the nginx config, then reloads the container if
   it already runs with these settings, or (re)creates it."
-  [{:keys [container image] :as cfg} port dir]
-  (let [args (run-args cfg port dir)
+  [{:keys [container image] :as cfg} bind port dir]
+  (let [args (run-args cfg bind port dir)
         want (second (str/split (second args) #"="))
         q    #(str/join " " (map sh-quote %))]
     (str "set -eu\n"
@@ -145,6 +146,13 @@
   (fs/create-dirs (str stage-dir "/certs"))
   (doseq [f ["server.crt" "server.key"]]
     (fs/copy (cert f) (str stage-dir "/certs/" f))))
+
+(defn- lookup
+  "`host`'s address from the system resolver. .local names need nss-mdns,
+  which a Linuxbrew curl and bb's own lookup don't use; getent does."
+  [host]
+  (let [r (p/shell {:continue true :out :string :err :string} "getent" "hosts" host)]
+    (when (zero? (:exit r)) (first (str/split (str/trim (:out r)) #"\s+")))))
 
 (defn- build-id [html]
   (second (re-find #"name=\"winterval-build\" content=\"([^\"]+)\"" html)))
@@ -187,7 +195,7 @@
             ldir (str (fs/absolutize ldir))]
         (fs/create-dirs ldir)
         (p/shell "rsync" "-a" "--delete" (str stage-dir "/") (str ldir "/"))
-        (p/shell "sh" "-c" (apply-script cfg lport ldir))
+        (p/shell "sh" "-c" (apply-script cfg nil lport ldir))
         (verify! host lport "127.0.0.1"))
       (let [;; one SSH connection for every step: one key touch
             ctl ["-o" "ControlMaster=auto" "-o" (str "ControlPath=" (fs/temp-dir) "/winterval-ssh-%C")
@@ -195,5 +203,7 @@
         (apply p/shell "ssh" (concat ctl [ssh "mkdir" "-p" dir]))
         (p/shell "rsync" "-a" "--delete" "-e" (str/join " " (cons "ssh" ctl))
                  (str stage-dir "/") (str ssh ":" dir "/"))
-        (apply p/shell {:in (apply-script cfg port dir)} "ssh" (concat ctl [ssh "sh" "-s"]))
-        (verify! host port nil)))))
+        (apply p/shell {:in (apply-script cfg (:bind cfg) port dir)} "ssh" (concat ctl [ssh "sh" "-s"]))
+        (verify! host port (or (lookup host)
+                               (throw (ex-info (str "Deployed, but " host " doesn't resolve here. "
+                                                    "Run `its name task` in the LAN DNS repo.") {}))))))))
