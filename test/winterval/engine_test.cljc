@@ -746,6 +746,22 @@
       "wraps into the next week"
       (sut/day->date (sut/next-training-day c4 (day "2026-11-21"))) => "2026-11-23")))
 
+(specification {:covers {`winterval.engine/backup-due "540400,8b6596"}} "backup-due"
+  (let [logged   (assoc model/athlete :athlete/log (log-session [] {}))
+        archived (assoc model/athlete :athlete/history [{:cycle cyc :log (log-session [] {})}])]
+    (assertions
+      "says nothing while nothing is logged"
+      (sut/backup-due model/athlete nil "2026-11-20") => nil
+      "counts lifts logged in an earlier plan"
+      (sut/backup-due archived nil "2026-11-20") => :never
+      "is :never when there has been no backup"
+      (sut/backup-due logged nil "2026-11-20") => :never
+      "says nothing while the last backup is under a week old"
+      (sut/backup-due logged "2026-11-14" "2026-11-20") => nil
+      "gives the days since the last backup once it is a week old"
+      (sut/backup-due logged "2026-11-13" "2026-11-20") => 7
+      (sut/backup-due logged "2026-10-21" "2026-11-20") => 30)))
+
 (specification "schedule: a split over two training days"
   (let [c4     (sut/build-cycle ex split)
         log-on (fn [log date]

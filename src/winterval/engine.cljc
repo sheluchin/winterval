@@ -90,6 +90,19 @@
   [::ms/cycle int? => int?]
   (apply min (map #(next-on day (:day/weekday %)) (:cycle/week cycle))))
 
+(>defn backup-due
+  "Whether Today should remind to back up: nil while nothing is logged (in
+  this plan or an earlier one) or the last backup, on day `last`, is under
+  v/backup-every-days old; :never when there's been no backup; otherwise
+  the days since it."
+  [athlete last today]
+  [::ms/athlete [:maybe ::ms/backed-up] ::ms/date => ::ms/backup-due]
+  (when (or (seq (:athlete/log athlete)) (some (comp seq :log) (:athlete/history athlete)))
+    (if (nil? last)
+      :never
+      (let [days (- (date->day today) (date->day last))]
+        (when (>= days v/backup-every-days) days)))))
+
 ;; --- Scheme -> ordered shapes ------------------------------------------------
 
 (defmulti ^:private -shapes :scheme/type)

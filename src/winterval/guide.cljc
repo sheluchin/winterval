@@ -63,7 +63,9 @@
             "Extra day? Today always shows the next session, with the day it was planned for. Log it today and the sessions after it move up."
             "Each logged lift has a note field for anything worth remembering: grip, form, how it felt. It saves when you leave the field; clear it to remove the note. Notes show in Plan and History."
             "Logged a lift by mistake? Tap Undo on its card to reopen it."
-            "After the last lift you get a summary of the session and the day of the next one."]}
+            "After the last lift you get a summary of the session and the day of the next one."
+            (str "Once you've logged something, Today reminds you to back up when there's no backup yet or the last one is "
+                 v/backup-every-days " days old. Tap " (:button v/backup-nudge) " to save a file to Drive, email or the like.")]}
    {:id    :plan
     :tab   :plan
     :title (tab-label :plan)
@@ -91,7 +93,9 @@
     :items ["Bells you own: the plan editor offers these."
             "Rest between sets for each lift, and timer beep and vibration."
             (str "Theme: " (str/join ", " (map second v/themes)) ". Match phone follows your phone's light or dark setting.")
-            "Backup and restore: copy your data somewhere safe, or paste a backup back in. Your data lives only on this phone."
+            (str "Backup and restore: your data lives only on this phone. " (:button v/backup-nudge)
+                 " opens the share sheet to save a backup file to Drive, email or another app; on a computer it downloads the file. Copy text copies it instead.")
+            "To restore, choose a backup file (the file picker can open Drive) or paste the text. Restoring replaces this phone's data; ↶ takes it back."
             "Above Backup, a line says whether the phone has agreed to keep your data when it runs low on space. It can only agree when the app is opened over https, as at https://gym.local."
             "Reset everything starts over; the ↶ button in the top bar can still take it back."]}
    {:id    :undo

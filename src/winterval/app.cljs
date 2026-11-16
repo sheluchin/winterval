@@ -46,6 +46,15 @@
       (valid? parsed) {:athlete (update parsed :athlete/prefs #(or % (:athlete/prefs m/athlete)))}
       :else           {:athlete m/athlete :unreadable raw})))
 
+(def backed-up-key
+  "The day of the last backup, kept apart from the athlete so restoring a
+  backup or undoing never changes it."
+  "winterval/backed-up")
+
+(defn load-backed-up []
+  (let [d (try (.getItem js/localStorage backed-up-key) (catch :default _ nil))]
+    (when (ms/validate ::ms/backed-up d) d)))
+
 (defn initial-tab []
   (let [t (some-> (js/URLSearchParams. (.-search js/location)) (.get "tab") keyword)]
     (if (v/screens t) t :today)))
@@ -59,7 +68,7 @@
 (defonce !state
   (atom (let [{:keys [athlete unreadable]} (load-athlete)]
           (cond-> {:athlete athlete :tab (initial-tab) :now (js/Date.now) :undo () :rev 0
-                   :build (build-id)}
+                   :build (build-id) :backup/last (load-backed-up)}
             unreadable (assoc :unreadable unreadable
                               :toast {:text "Saved data couldn't be read, so the app started fresh. Your old data is in Settings → Unreadable data."
                                       :until (+ (js/Date.now) 20000)})))))
@@ -68,6 +77,61 @@
   (try (.setItem js/localStorage storage-key (pr-str athlete)) nil
        (catch :default _
          "Couldn't save on this phone (storage full or blocked). Copy a backup from Settings → Backup.")))
+
+;; --- Backups -----------------------------------------------------------------
+
+(defn backup-file
+  "The backup text as a file named for today. The text is EDN, not JSON, so
+  it goes as plain text: one of the types Chrome's share sheet accepts."
+  [athlete]
+  (js/File. #js [(pr-str athlete)] (str "winterval-backup-" (.toLocaleDateString (js/Date.) "en-CA") ".txt")
+            #js {:type "text/plain"}))
+
+(declare run-actions!)
+
+(defn- download! [file]
+  (let [url (js/URL.createObjectURL file)
+        a   (js/document.createElement "a")]
+    (set! (.-href a) url)
+    (set! (.-download a) (.-name file))
+    (.appendChild js/document.body a)
+    (.click a)
+    (.remove a)
+    (js/setTimeout #(js/URL.revokeObjectURL url) 1000)))
+
+(defn- share-backup!
+  "The share sheet with the backup file (Drive, email, ...) where the
+  browser can share files; a download otherwise. Cancelling the sheet is
+  not an error and records nothing."
+  [athlete]
+  (let [file     (backup-file athlete)
+        ^js nav  js/navigator]
+    (if (and (.-canShare nav) (.canShare nav #js {:files #js [file]}))
+      (-> (.share nav #js {:files #js [file] :title "winterval backup"})
+          (.then #(run-actions! [[:backup/done :shared]]))
+          (.catch (fn [^js err]
+                    (when (not= "AbortError" (.-name err))
+                      (download! file)
+                      (run-actions! [[:backup/done :downloaded]])))))
+      (do (download! file)
+          (js/setTimeout #(run-actions! [[:backup/done :downloaded]]) 0)))))
+
+(defn- copy-backup! [athlete]
+  (if-let [^js c (.-clipboard js/navigator)]
+    (-> (.writeText c (pr-str athlete))
+        (.then #(run-actions! [[:backup/done :copied]]))
+        (.catch #(run-actions! [[:backup/failed]])))
+    (js/setTimeout #(run-actions! [[:backup/failed]]) 0)))
+
+(defn- read-backup-file!
+  "The chosen file's text, through the same restore as pasting it."
+  [^js input]
+  (when-let [^js f (some-> input .-files (aget 0))]
+    (-> (.text f)
+        (.then #(run-actions! [[:import %]]))
+        (.catch #(run-actions! [[:import ""]])))
+    ;; choosing the same file again still fires a change
+    (set! (.-value input) "")))
 
 ;; --- Feedback: beep, vibrate, keep screen on ----------------------------------
 
@@ -426,10 +490,32 @@
                 (-> state (assoc :athlete x) (update :errors dissoc :import) (toast "Backup restored."))
                 (assoc-in state [:errors :import]
                           "That isn't a winterval backup. Copy the whole text from Backup on the old phone, starting with {.")))
+
+    :import-file (do (read-backup-file! (first args)) state)
+
+    ;; side effects only; :backup/done records it once it has happened
+    :backup/share (do (share-backup! (:athlete state)) state)
+    :backup/copy  (do (copy-backup! (:athlete state)) state)
+
+    ;; not part of the athlete: no undo step, and a restore leaves it alone
+    :backup/done (let [d (today-date)]
+                   (try (.setItem js/localStorage backed-up-key d) (catch :default _ nil))
+                   (-> state
+                       (assoc :backup/last d)
+                       (toast (case (first args)
+                                :shared     "Backup shared."
+                                :downloaded "Backup file saved to Downloads."
+                                :copied     "Backup copied. Paste it somewhere safe.")
+                              false)))
+    :backup/failed (toast state "Couldn't copy. Select the text in the box and copy it by hand." false)
     state))
 
 (defn- interpolate [dom-event actions]
-  (walk/postwalk #(if (= % :event/target.value) (.. dom-event -target -value) %) actions))
+  (walk/postwalk #(case %
+                    :event/target.value (.. dom-event -target -value)
+                    :event/target       (.-target dom-event)
+                    %)
+                 actions))
 
 (defn run-actions!
   "Apply actions; any change to the athlete becomes one undo step. A run of

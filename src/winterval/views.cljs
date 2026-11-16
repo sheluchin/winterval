@@ -417,6 +417,14 @@
              (ui/card-content (sx :between)
                [:p (sx :body) "New here? 7 quick steps."]
                (ui/button {:variant :outline :size :sm :on {:click [[:tab :guide]]}} "Quick start"))))
+         (when-let [due (e/backup-due (:athlete state) (:backup/last state) (today-date state))]
+           [:div (sx :between {:role "status"})
+            [:p (sx :muted-xs)
+             (if (= :never due)
+               (:never voc/backup-nudge)
+               (str/replace (:ago voc/backup-nudge) "{n}" (str due)))]
+            (ui/button {:variant :outline :size :sm :on {:click [[:backup/share]]}}
+                       (:button voc/backup-nudge))])
          [:div
           [:h2 (sx :h2) "Week " week " · Day " (:day/label day)]
           (let [row (first (filter #(= session (:session %)) (schedule* state)))]
@@ -1079,9 +1087,18 @@
       "Your data isn't protected from clean-ups on this address. Open the app from https://gym.local, or copy a backup.")]
    (folded "Backup and restore"
      [:div (sx :content-gap)
-      [:p (sx :muted) "Your data lives on this phone only. Copy this text somewhere safe."]
+      [:p (sx :muted) "Your data lives on this phone only. Back up to save a file to Drive, email or anywhere your phone can share to."]
+      [:div (sx :inline)
+       (ui/button {:size :lg :on {:click [[:backup/share]]}} (:button voc/backup-nudge))
+       (ui/button {:variant :outline :size :lg :on {:click [[:backup/copy]]}} "Copy text")]
+      [:p (sx :muted-xs) (if-let [d (:backup/last state)]
+                           (str "Last backup " (ch/fmt-date d) ".")
+                           "No backup made on this phone yet.")]
       (ui/textarea {:readonly true :rows 4 :value (pr-str (:athlete state))})
-      (ui/label {} "Restore: paste a backup, then tap outside the box"
+      (ui/label {} "Restore: choose a backup file"
+        (ui/input {:type "file" :accept "application/json,.json,text/plain,.txt,.edn"
+                   :on {:change [[:import-file :event/target]]}}))
+      (ui/label {} "or paste a backup, then tap outside the box"
         (ui/textarea {:rows 3 :aria-invalid (some? (get-in state [:errors :import]))
                       :on {:change [[:import :event/target.value]]}}))
       (field-error state :import)])

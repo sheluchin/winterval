@@ -205,6 +205,11 @@
 
    ;; --- Calendar & progress -----------------------------------------------
    ::date       [:re #"^\d{4}-\d{2}-\d{2}$"]   ; local YYYY-MM-DD
+   ;; the day of the last backup made on this phone: its own storage key,
+   ;; outside ::athlete, so restoring or undoing never changes it
+   ::backed-up  ::date
+   ;; Today's backup reminder: none made yet, or days since the last one
+   ::backup-due [:maybe [:or [:= :never] nat-int?]]
    ::sched-slot [:map [:track :keyword] [:rx ::rx] [:outcome [:maybe ::outcome]]
                  [:sets {:optional true} nat-int?]]
    ::session    [:map

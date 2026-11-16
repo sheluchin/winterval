@@ -45,3 +45,13 @@
    ["d" "Log the next lift Done"]
    ["u  or  Ctrl+Z" "Undo"]
    ["Esc" "Stop timer, close a message"]])
+
+(def backup-every-days
+  "Today reminds you to back up once the last backup is this many days old."
+  7)
+
+(def backup-nudge
+  "Today's backup reminder; {n} is the days since the last backup."
+  {:never  "Not backed up yet"
+   :ago    "Last backup {n} days ago"
+   :button "Back up"})
