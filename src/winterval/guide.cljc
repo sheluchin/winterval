@@ -55,6 +55,8 @@
     :title (tab-label :today)
     :items ["Work through the cards top to bottom. Each card has four corners that never move: bell top left, pace or rest top right, sets bottom left, reps bottom right. Tap (i) for how to do the lift and about how long it takes."
             "While the timer runs, the top right corner counts down and the bottom left shows the set you're on."
+            "The plan is a guide. Tap the lift's name to do another variation today, or the Bell corner for another bell, before or after logging. A dot and the struck-through plan value show what changed."
+            "A different variation or bell today doesn't change your progression: that follows the plan and the sets you did. To keep the change, tap Use this in the plan from now on; your progress is kept."
             "Start timer runs the sets for you: a set at the top of each minute, or your rest between ladders. It counts down 5 seconds with low ticks, then beeps: go."
             "The last 5 seconds of every timed minute or rest tick with a higher sound before the next beep, so you can get set without watching the screen. Sound and vibration can be turned off in Settings."
             (str "Then tap " (outcome-term :done) ". Sets done starts at the planned sets; adjust it with − and + to what you actually did.")
@@ -77,7 +79,7 @@
             "Change plan shows each training day as a card. Tap two weekday chips to put it on them; a chip with a small number belongs to that other day, and tapping it moves the weekday here."
             "Each lift row shows its bell on the A and B weekday, so you see HEAVY and LIGHT swap. Tap a lift to pick its exercise, variation and bells; + Add a lift and + Add training day add more."
             "Shape › starts from how many training days, lifts per day and which weekdays, keeping lifts you already picked. A plan with nothing logged opens there."
-            "Above Save it says what saving does: moving training days to other weekdays keeps your progress; new lifts or bells start a new plan today. Anything to fix is listed there too."
+            "Above Save it says what saving does. Other weekdays, other bells, or a like-for-like variation (dead clean for clean) keep your progress; a different exercise starts a new plan today. Anything to fix is listed there too."
             "Sessions always run in order onto your training weekdays. Miss one and it waits; train on an extra day and the next session comes forward, with the rest moving up behind it."
             "Sessions lists every remaining session with its date. Logged lifts show their result; the rest assume Done, so a Partial lift or a missed day moves later sessions back."
             "Work over time puts every plan on one chart: kg moved per week, blue done and grey still planned. A dashed line marks each new plan, the amber line today. Tap a week for its numbers."
@@ -90,7 +92,8 @@
                  " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
                  " for what's ahead. Today has an amber ring. Tap a day to see its lifts.")
             "Reps per week: blue is done, grey is still planned. Tap a week for its numbers."
-            "History lists every logged lift, newest first."]}
+            "Plan vs done compares each lift's planned work with the work you did, in kg moved, and shows the last session both ways when they differ."
+            "History lists every logged lift, newest first, as you did it; a dot and \"plan\" show what the plan said when it was different."]}
    {:id    :settings
     :tab   :settings
     :title (tab-label :settings)

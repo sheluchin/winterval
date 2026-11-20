@@ -124,7 +124,13 @@
                 ;; volume only, it doesn't change progression
                 [:log/sets {:optional true} nat-int?]
                 [:log/note {:optional true} [:string {:min 1 :max 500}]]
-                [:log/effort {:optional true} ::effort]]
+                [:log/effort {:optional true} ::effort]
+                ;; what was done where it differs from :log/rx (another
+                ;; variation or bell); progression still follows :log/rx
+                [:log/actual {:optional true} ::actual]]
+   ::actual    [:map
+                [:rx/exercise {:optional true} :keyword]
+                [:rx/kg {:optional true} ::kg]]
    ;; how hard a logged lift felt: 1 easy .. 10 all-out
    ::effort    [:int {:min 1 :max 10}]
    ::log       [:vector ::log-entry]
@@ -197,7 +203,11 @@
                                                         [:kg ::kg]]]]]]]]
    ::plan-change [:map
                   [:athlete ::athlete]
-                  [:kind [:enum :same :days :new]]]
+                  [:kind ::save-kind]]
+   ;; what saving a plan does: nothing; other weekdays only; other
+   ;; variations or bells of the same lifts (and maybe weekdays), progress
+   ;; kept; or a new plan
+   ::save-kind  [:enum :same :days :lifts :new]
    ::plan-row   [:map
                  [:setup ::setup]
                  [:started [:maybe ::date]]   ; first logged lift
@@ -216,7 +226,8 @@
    ::sched-slot [:map [:track :keyword] [:rx ::rx] [:outcome [:maybe ::outcome]]
                  [:sets {:optional true} nat-int?]
                  [:note {:optional true} :string]
-                 [:effort {:optional true} ::effort]]
+                 [:effort {:optional true} ::effort]
+                 [:actual {:optional true} ::actual]]
    ::session    [:map
                  [:session nat-int?]
                  [:week pos-int?]
@@ -231,6 +242,15 @@
    ::week-reps  [:map [:week pos-int?] [:done nat-int?] [:planned nat-int?]]
    ;; a calendar week (Monday) of work, kg moved, across every plan
    ::work-week  [:map [:start ::date] [:done nat-int?] [:planned nat-int?]]
+   ;; one lift of the current plan: its logged sessions, planned against done
+   ::lift-diff  [:map
+                 [:track :keyword]
+                 [:sessions nat-int?]
+                 [:changed nat-int?]                ; sessions with another variation or bell
+                 [:planned-kg nat-int?]             ; work the logged sessions prescribed
+                 [:done-kg nat-int?]                ; work actually done in them
+                 [:last [:maybe ::rx]]              ; the last session as done
+                 [:last-plan [:maybe ::rx]]]        ; and as planned
    ::plan-switch [:map [:date ::date] [:lifts [:vector :string]]]
    ::progress   [:map
                  [:done nat-int?]

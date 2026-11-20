@@ -279,9 +279,14 @@
     :log
     (let [[id outcome] args
           {:keys [session rx]} (slot state id)
-          state' (update-in state [:athlete :athlete/log] conj
-                            {:log/date (today-date) :log/session session :log/track id
-                             :log/rx rx :log/outcome outcome})
+          actual (e/actual-diff rx (get-in state [:actual/today id]))
+          state' (-> state
+                     (update-in [:athlete :athlete/log] conj
+                                (cond-> {:log/date (today-date) :log/session session :log/track id
+                                         :log/rx rx :log/outcome outcome}
+                                  actual (assoc :log/actual actual)))
+                     (update :actual/today dissoc id)
+                     (dissoc :actual/open))
           cycle  (v/cycle* state')
           log    (v/log* state')
           step   (e/next-step cycle m/exercises log id)
@@ -306,6 +311,60 @@
     ;; no toast: the row shows the pick; tapping it again clears it, ↶ takes it back
     :effort (let [[id session n] args]
               (update-in state [:athlete :athlete/log] e/set-effort session id n))
+
+    ;; --- plan vs actual: another variation or bell for one session ---------
+    ;; which picker is open on a card: [track-id :variation|:bell], or none
+    :actual/open (let [target (vec args)]
+                   (if (= target (:actual/open state))
+                     (dissoc state :actual/open)
+                     (assoc state :actual/open target)))
+
+    ;; before logging it's view state, written into the entry by :log; once
+    ;; logged it changes the entry (an undo step)
+    :actual/set (let [[id session change] args
+                      entry (some #(when (and (= session (:log/session %)) (= id (:log/track %))) %)
+                                  (v/log* state))]
+                  (-> (if entry
+                        (update-in state [:athlete :athlete/log] e/set-actual session id change)
+                        (let [{:keys [rx]} (slot state id)
+                              d (e/actual-diff rx (merge (get-in state [:actual/today id]) change))]
+                          (if d (assoc-in state [:actual/today id] d) (update state :actual/today dissoc id))))
+                      (dissoc :actual/open)))
+
+    ;; make today's variation or bell the plan's from now on, keeping progress
+    :actual/to-plan
+    (let [[id session] args
+          entry  (some #(when (and (= session (:log/session %)) (= id (:log/track %))) %) (v/log* state))
+          change (if entry (:log/actual entry) (get-in state [:actual/today id]))
+          cycle  (v/cycle* state)
+          t      (e/track cycle id)
+          setup  (e/cycle-setup cycle)
+          heavy? (= :heavy (:track/role t))
+          setup' (update setup :setup/groups
+                         (fn [gs]
+                           (mapv (fn [g]
+                                   (update g :setup/lifts
+                                           (fn [ls]
+                                             (mapv (fn [l]
+                                                     (if (= (:track/exercise t) (:lift/exercise l))
+                                                       (cond-> l
+                                                         (:rx/exercise change) (assoc :lift/exercise (:rx/exercise change))
+                                                         (:rx/kg change) (assoc (if heavy? :lift/heavy-kg :lift/light-kg)
+                                                                                (:rx/kg change)))
+                                                       l))
+                                                   ls))))
+                                 gs)))
+          errs   (e/setup-errors m/exercises setup')
+          {:keys [athlete kind]} (when (empty? errs)
+                                   (e/change-plan m/exercises (:athlete state) setup' (today-date)))]
+      (cond
+        (seq errs)         (toast state (str "Can't change the plan: " (first errs)) false)
+        (not= :lifts kind) (toast state "That would start a new plan. Use Plan › Change plan for that." false)
+        :else              (-> state
+                               (assoc :athlete athlete)
+                               (update :actual/today dissoc id)
+                               (dissoc :actual/open)
+                               (toast "Plan changed from today on. Your progress is kept."))))
 
     ;; no toast: the stepper shows the new count and is its own reverse
     :adjust (let [[id session delta] args]
@@ -482,6 +541,7 @@
                 (toast (case kind
                          :same "No changes to save."
                          :days "Training days updated. Your progress is kept."
+                         :lifts "Plan updated. Your progress is kept."
                          :new  (if archived?
                                  "New plan started. Your previous plan is in Plan history."
                                  "Plan updated."))))))))

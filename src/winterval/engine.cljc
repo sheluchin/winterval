@@ -324,7 +324,8 @@
   [id rx entry]
   [:keyword ::ms/rx [:maybe ::ms/log-entry] => ::ms/sched-slot]
   (cond-> {:track id :rx rx :outcome (:log/outcome entry)} (:log/sets entry) (assoc :sets (:log/sets entry)) (:log/note entry) (assoc :note (:log/note entry))
-    (:log/effort entry) (assoc :effort (:log/effort entry))))
+    (:log/effort entry) (assoc :effort (:log/effort entry))
+    (:log/actual entry) (assoc :actual (:log/actual entry))))
 
 (>defn- mark-late
   "Mark each session done (or set) after the day it was due: the first
@@ -461,6 +462,49 @@
             (if n (assoc e :log/effort n) (dissoc e :log/effort))
             e))
         log))
+
+;; --- Plan vs actual: another variation or bell on the day ---------------------
+;; The plan prescribes (:log/rx); the workout may differ (:log/actual).
+;; Progression follows the prescription and the sets done; what was actually
+;; lifted counts for work and shows next to the plan.
+
+(>defn actual-rx
+  "What a log entry's lift was actually done as: its prescription with any
+  other variation or bell."
+  [entry]
+  [::ms/log-entry => ::ms/rx]
+  (merge (:log/rx entry) (:log/actual entry)))
+
+(>defn actual-diff
+  "The parts of `actual` that differ from prescription `rx`; nil when none."
+  [rx actual]
+  [::ms/rx [:maybe ::ms/actual] => [:maybe ::ms/actual]]
+  (not-empty (into {} (remove (fn [[k v]] (= v (get rx k))))
+                   (select-keys actual [:rx/exercise :rx/kg]))))
+
+(>defn set-actual
+  "Record that track `id`'s entry in `session` was done with `actual` (a
+  variation and/or bell), on top of any earlier change. Back at the
+  prescription it's dropped; nil drops it too."
+  [log session id actual]
+  [::ms/log nat-int? :keyword [:maybe ::ms/actual] => ::ms/log]
+  (mapv (fn [e]
+          (if (and (= session (:log/session e)) (= id (:log/track e)))
+            (if-let [d (and actual (actual-diff (:log/rx e) (merge (:log/actual e) actual)))]
+              (assoc e :log/actual d)
+              (dissoc e :log/actual))
+            e))
+        log))
+
+(>defn swappable?
+  "Can lift `a` be changed to `b` in a plan without starting over: the same
+  main exercise, programmed the same way."
+  [exercises a b]
+  [::ms/exercises :keyword :keyword => :boolean]
+  (let [ea (exercises a) eb (exercises b)]
+    (boolean (and ea eb
+                  (= (:exercise/family ea) (:exercise/family eb))
+                  (= (:exercise/program ea) (:exercise/program eb))))))
 
 ;; --- Plan setup: lifts + bells + days <-> cycle --------------------------------
 
@@ -616,14 +660,22 @@
 
 (>defn save-kind
   "What saving `draft` over the plan set up as `current` does: nothing
-  (:same), only moves training days to other weekdays and keeps progress
-  (:days), or starts a new plan (:new)."
-  [current draft]
-  [::ms/setup ::ms/draft => [:enum :same :days :new]]
-  (let [lifts (fn [s] (mapv :setup/lifts (:setup/groups s)))]
-    (cond (= current draft)                 :same
-          (= (lifts current) (lifts draft)) :days
-          :else                             :new)))
+  (:same); only moves training days to other weekdays (:days); changes
+  lifts to other variations of the same exercise or other bells, in the
+  same places, maybe with other weekdays (:lifts); both keep progress.
+  Anything else starts a new plan (:new)."
+  [exercises current draft]
+  [::ms/exercises ::ms/setup ::ms/draft => ::ms/save-kind]
+  (let [lifts (fn [s] (mapv :setup/lifts (:setup/groups s)))
+        a     (lifts current)
+        b     (lifts draft)]
+    (cond (= current draft) :same
+          (= a b)           :days
+          (and (= (map count a) (map count b))
+               (every? true? (map #(swappable? exercises (:lift/exercise %1) (:lift/exercise %2))
+                                  (apply concat a) (apply concat b))))
+          :lifts
+          :else             :new)))
 
 (>defn setup-errors
   "What's wrong with a draft, in words that say how to fix it in the plan
@@ -666,21 +718,37 @@
   plan is just replaced. Nothing different: :same."
   [exercises athlete setup date]
   [::ms/exercises ::ms/athlete ::ms/setup ::ms/date => ::ms/plan-change]
-  (let [{:athlete/keys [cycle log]} athlete]
-    (case (save-kind (cycle-setup cycle) setup)
+  (let [{:athlete/keys [cycle log]} athlete
+        current  (cycle-setup cycle)
+        weekdays (fn [a]
+                   (update-in a [:athlete/cycle :cycle/week]
+                              (fn [week]
+                                (vec (map-indexed
+                                      (fn [i d]
+                                        (assoc d :day/weekday
+                                               (get-in setup [:setup/groups (:day/group d 0)
+                                                              :setup/days (:day/turn d (min i 1))])))
+                                      week)))))]
+    (case (save-kind exercises current setup)
       :same
       {:athlete athlete :kind :same}
 
       :days
-      {:athlete (update-in athlete [:athlete/cycle :cycle/week]
-                           (fn [week]
-                             (vec (map-indexed
-                                   (fn [i d]
-                                     (assoc d :day/weekday
-                                            (get-in setup [:setup/groups (:day/group d 0)
-                                                           :setup/days (:day/turn d (min i 1))])))
-                                   week))))
-       :kind    :days}
+      {:athlete (weekdays athlete) :kind :days}
+
+      ;; same tracks (ids, progression, log), now on another variation or
+      ;; bell; tracks are found before any change, so lifts may trade places
+      :lifts
+      {:athlete (let [tracks (vals (:cycle/tracks cycle))
+                      moves  (for [[old new] (map vector (setup-lifts current) (setup-lifts setup))
+                                   t tracks
+                                   :when (= (:lift/exercise old) (:track/exercise t))]
+                               [(:track/id t)
+                                {:track/exercise (:lift/exercise new)
+                                 :track/kg       (if (= :heavy (:track/role t)) (:lift/heavy-kg new) (:lift/light-kg new))}])]
+                  (reduce (fn [a [id change]] (update-in a [:athlete/cycle :cycle/tracks id] merge change))
+                          (weekdays athlete) moves))
+       :kind    :lifts}
 
       :new
       {:athlete (cond-> (assoc athlete
@@ -734,7 +802,7 @@
   [::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
   (let [add     (fn [m date kg] (update m (week-start (date->day date)) (fnil + 0) kg))
         logs    (concat (mapcat :log (:athlete/history athlete)) (:athlete/log athlete))
-        done    (reduce (fn [m e] (add m (:log/date e) (rx-work exercises (:log/rx e) (sets-done e))))
+        done    (reduce (fn [m e] (add m (:log/date e) (rx-work exercises (actual-rx e) (sets-done e))))
                         {} logs)
         sched   (schedule (:athlete/cycle athlete) exercises (:athlete/log athlete) today)
         planned (reduce (fn [m {:keys [date slots]}]
@@ -747,6 +815,23 @@
       []
       (vec (for [d (range (apply min ks) (inc (apply max ks)) 7)]
              {:start (day->date d) :done (done d 0) :planned (planned d 0)})))))
+
+(>defn plan-vs-done
+  "For each lift of the plan, in the order of its week: the sessions logged,
+  how many were done with another variation or bell, the work they
+  prescribed against the work actually done (kg moved, with the sets done),
+  and the last session as planned and as done."
+  [exercises cycle log]
+  [::ms/exercises ::ms/cycle ::ms/log => [:vector ::ms/lift-diff]]
+  (vec (for [id (distinct (mapcat :day/slots (:cycle/week cycle)))
+             :let [es (track-log log id)]]
+         {:track      id
+          :sessions   (count es)
+          :changed    (count (filter :log/actual es))
+          :planned-kg (reduce + 0 (map #(rx-work exercises (:log/rx %) (:rx/sets (:log/rx %))) es))
+          :done-kg    (reduce + 0 (map #(rx-work exercises (actual-rx %) (sets-done %)) es))
+          :last       (some-> (peek es) actual-rx)
+          :last-plan  (some-> (peek es) :log/rx)})))
 
 (>defn plan-changes
   "When each plan after the first took over, oldest first, with its lifts'

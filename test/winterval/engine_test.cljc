@@ -384,7 +384,7 @@
 
 (defn- rows [sched] (mapv (juxt :date :projected? #(mapv :outcome (:slots %))) sched))
 
-(specification {:covers {`winterval.engine/schedule   "3117c6,b4e778"
+(specification {:covers {`winterval.engine/schedule   "3117c6,ac6067"
                          `winterval.engine/session-of "e477a6"}} "schedule"
   (behavior "with nothing logged"
     (let [s (sut/schedule cyc ex [] "2026-11-12")]
@@ -567,16 +567,25 @@
       (days (sut/assign-day (assoc-in split [:setup/groups 0 :setup/days] [:thu]) :mon 0))
       => [[:mon :thu] [:tue :fri]])))
 
-(specification {:covers {`winterval.engine/save-kind "6bfd58"}} "save-kind"
+(specification {:covers {`winterval.engine/save-kind "9a9bb1,26fa6b"}} "save-kind"
   (assertions
     "is :same when nothing changed"
-    (sut/save-kind split split) => :same
+    (sut/save-kind ex split split) => :same
     "is :days when only weekdays moved, so progress is kept"
-    (sut/save-kind split (assoc-in split [:setup/groups 0 :setup/days] [:wed :sat])) => :days
-    "is :new when a lift changes"
-    (sut/save-kind split (assoc-in split [:setup/groups 0 :setup/lifts 0 :lift/heavy-kg] 28)) => :new
+    (sut/save-kind ex split (assoc-in split [:setup/groups 0 :setup/days] [:wed :sat])) => :days
+    "is :lifts when a bell changes, so progress is kept"
+    (sut/save-kind ex split (assoc-in split [:setup/groups 0 :setup/lifts 0 :lift/heavy-kg] 28)) => :lifts
+    "is :lifts for another variation programmed the same way, even with other weekdays"
+    (sut/save-kind ex split (-> split
+                                (assoc-in [:setup/groups 0 :setup/lifts 1 :lift/exercise] :kb/dead-clean)
+                                (assoc-in [:setup/groups 0 :setup/days] [:wed :sat])))
+    => :lifts
+    "is :new for a variation programmed differently"
+    (sut/save-kind ex split (assoc-in split [:setup/groups 0 :setup/lifts 0 :lift/exercise] :kb/one-arm-swing)) => :new
+    "is :new for another exercise"
+    (sut/save-kind ex split (assoc-in split [:setup/groups 0 :setup/lifts 1 :lift/exercise] :kb/snatch)) => :new
     "is :new when a training day goes, even if the other lifts stay"
-    (sut/save-kind split (update split :setup/groups pop)) => :new))
+    (sut/save-kind ex split (update split :setup/groups pop)) => :new))
 
 (specification {:covers {`winterval.engine/reshape "d570d3,978d22"}} "reshape"
   (let [ex   (fn [d] (mapv (comp (partial mapv :lift/exercise) :setup/lifts) (:setup/groups d)))
@@ -650,7 +659,7 @@
       (errs [(lift :kb/row 16 24)] [:mon :mon])
       => ["Day 1 is on one weekday. Tap a second weekday on its card."])))
 
-(specification {:covers {`winterval.engine/change-plan "63e3ee,753e3c"}} "change-plan"
+(specification {:covers {`winterval.engine/change-plan "89b3d7,0c62a4"}} "change-plan"
   (let [a       (logged-athlete)
         cur     (sut/cycle-setup cyc)
         changed (sut/change-plan ex a snatch+squat "2026-11-20")]
@@ -674,6 +683,23 @@
                    (update-in [:setup/groups 1 :setup/lifts] conj (lift :kb/clean 16 24)))]
         (:kind (sut/change-plan ex a4 s "2026-11-20")))
       => :new
+      "keeps the tracks and log when a lift turns into another variation with other bells"
+      (let [a4  (assoc a :athlete/cycle (sut/build-cycle ex split))
+            s   (-> split
+                    (assoc-in [:setup/groups 0 :setup/lifts 1] (lift :kb/dead-clean 20 28))
+                    (assoc-in [:setup/groups 0 :setup/days] [:wed :sat]))
+            {a' :athlete k :kind} (sut/change-plan ex a4 s "2026-11-20")
+            ts  (:cycle/tracks (:athlete/cycle a'))]
+        [k (= (keys ts) (keys (:cycle/tracks (:athlete/cycle a4))))
+         (select-keys (ts :clean-light) [:track/exercise :track/kg])
+         (select-keys (ts :clean-heavy) [:track/exercise :track/kg])
+         (= (:athlete/log a') (:athlete/log a4))
+         (first (map :day/weekday (:cycle/week (:athlete/cycle a'))))
+         (= s (sut/cycle-setup (:athlete/cycle a')))])
+      => [:lifts true
+          {:track/exercise :kb/dead-clean :track/kg 20}
+          {:track/exercise :kb/dead-clean :track/kg 28}
+          true :wed true]
       "starts a new plan with an empty log when lifts or bells change"
       [(:kind changed) (:athlete/cycle (:athlete changed)) (:athlete/log (:athlete changed))]
       => [:new (sut/build-cycle ex snatch+squat) []]
@@ -683,8 +709,8 @@
       "replaces an unstarted plan without adding history"
       (:athlete/history (:athlete (sut/change-plan ex model/athlete snatch+squat "2026-11-20"))) => [])))
 
-(specification {:covers {`winterval.engine/plan-timeline "b07363,bc4f8c"
-                         `winterval.engine/plan-row      "5ac6c6,ed22b1"}} "plan-timeline"
+(specification {:covers {`winterval.engine/plan-timeline "b07363,554fb5"
+                         `winterval.engine/plan-row      "5ac6c6,eea80c"}} "plan-timeline"
   (let [a  (:athlete (sut/change-plan ex (logged-athlete) snatch+squat "2026-11-20"))
         tl (sut/plan-timeline ex a "2026-11-21")]
     (assertions
@@ -739,8 +765,8 @@
 
 ;; --- Missed days and extra sets ------------------------------------------------
 
-(specification {:covers {`winterval.engine/schedule   "3117c6,b4e778"
-                         `winterval.engine/sched-slot "5b4636"
+(specification {:covers {`winterval.engine/schedule   "3117c6,ac6067"
+                         `winterval.engine/sched-slot "bcf78f"
                          `winterval.engine/mark-late  "ab5eb7,fcb806"}} "schedule: missed days"
   (let [l0 (log-session [] {})]   ; Day A done Mon 16 Nov; Day B is due Thu 19
     (assertions
@@ -897,6 +923,66 @@
       "shows in the schedule with its lift"
       (:effort (first (:slots (first (sut/schedule cyc ex d "2026-11-16"))))) => 7)))
 
+(specification {:covers {`winterval.engine/actual-rx "9a34b9" `winterval.engine/actual-diff "75e315"
+                         `winterval.engine/set-actual "d7dfdd,499c0b"}} "plan vs actual on a log entry"
+  (let [l0 (log-session [] {})
+        rx (:log/rx (first l0))                       ; swing-heavy: 24 kg
+        l1 (sut/set-actual l0 0 :swing-heavy {:rx/kg 20})]
+    (assertions
+      "keeps only what differs from the prescription"
+      (sut/actual-diff rx {:rx/kg 20 :rx/exercise (:rx/exercise rx)}) => {:rx/kg 20}
+      (sut/actual-diff rx {:rx/kg (:rx/kg rx)}) => nil
+      "records another bell on that lift's entry only"
+      (:log/actual (first l1)) => {:rx/kg 20}
+      (second l1) => (second l0)
+      "adds a variation on top of an earlier bell change"
+      (:log/actual (first (sut/set-actual l1 0 :swing-heavy {:rx/exercise :kb/one-arm-swing})))
+      => {:rx/kg 20 :rx/exercise :kb/one-arm-swing}
+      "drops the change once it's back at the prescription, or with nil"
+      (sut/set-actual l1 0 :swing-heavy {:rx/kg (:rx/kg rx)}) => l0
+      (sut/set-actual l1 0 :swing-heavy nil) => l0
+      "an entry was done as prescribed, with any change applied"
+      (sut/actual-rx (first l0)) => rx
+      (sut/actual-rx (first l1)) => (assoc rx :rx/kg 20)
+      "progression follows the prescription, not the bell actually used"
+      (sut/today cyc ex l1) => (sut/today cyc ex l0)
+      "shows in the schedule with its lift"
+      (:actual (first (:slots (first (sut/schedule cyc ex l1 "2026-11-16"))))) => {:rx/kg 20})))
+
+(specification {:covers {`winterval.engine/swappable? "6b6852"}} "swappable?"
+  (assertions
+    "a variation of the same exercise, programmed the same way"
+    (sut/swappable? ex :kb/clean :kb/dead-clean) => true
+    "not one programmed differently"
+    (sut/swappable? ex :kb/swing :kb/one-arm-swing) => false
+    "not another exercise, even programmed the same way"
+    (sut/swappable? ex :kb/clean :kb/snatch) => false
+    "not an unknown one"
+    (sut/swappable? ex :kb/clean :kb/nope) => false))
+
+(specification {:covers {`winterval.engine/plan-vs-done "782da3,0a0f7d"}} "plan-vs-done"
+  (let [l  (-> (log-session [] {})
+               (sut/set-actual 0 :swing-heavy {:rx/kg 20})
+               (sut/adjust-sets 0 :swing-heavy -1))
+        d  (sut/plan-vs-done ex cyc l)
+        sw (first (filter #(= :swing-heavy (:track %)) d))
+        rx (:log/rx (first l))]
+    (assertions
+      "has a row per lift of the plan, in week order"
+      (mapv :track d) => [:swing-heavy :cp-light :swing-light :cp-heavy]
+      "counts the logged sessions and those done differently"
+      ((juxt :sessions :changed) sw) => [1 1]
+      ((juxt :sessions :changed) (first (filter #(= :cp-light (:track %)) d))) => [1 0]
+      "planned work is the prescription; done work uses the bell and sets actually done"
+      ((juxt :planned-kg :done-kg) sw)
+      => [(long (sut/work-kg :bilateral 24 (sut/rx-shape rx)))
+          (long (sut/work-kg :bilateral 20 (update (sut/rx-shape rx) :sets dec)))]
+      "keeps the last session as done and as planned"
+      ((juxt :last :last-plan) sw) => [(assoc rx :rx/kg 20) rx]
+      "a lift not logged yet has nothing"
+      (select-keys (first (filter #(= :swing-light (:track %)) d)) [:sessions :planned-kg :last])
+      => {:sessions 0 :planned-kg 0 :last nil})))
+
 ;; --- Work over time, across plans ----------------------------------------------
 
 (def a1 (assoc model/athlete :athlete/log (log-session [] {})))   ; Day A done Mon 16 Nov
@@ -915,7 +1001,7 @@
     (map #(sut/day->date (sut/week-start (sut/date->day %))) ["2026-11-16" "2026-11-19" "2026-11-22"])
     => ["2026-11-16" "2026-11-16" "2026-11-16"]))
 
-(specification {:covers {`winterval.engine/work-weeks "37a8d3,1182ef"
+(specification {:covers {`winterval.engine/work-weeks "cf7fa4,bbbc67"
                          `winterval.engine/rx-work    "8dc074,7e84de"}} "work-weeks"
   (let [wks (sut/work-weeks ex a2 "2026-11-23")]
     (assertions
@@ -931,10 +1017,13 @@
       "counts the sets actually logged: one set fewer is less work"
       (< (:done (first (sut/work-weeks ex (update a1 :athlete/log sut/adjust-sets 0 :swing-heavy -1) "2026-11-16")))
          1056) => true
+      "counts the bell actually used: swings with 20 kg instead of 24 is 20 × 20 kg less"
+      (:done (first (sut/work-weeks ex (update a1 :athlete/log sut/set-actual 0 :swing-heavy {:rx/kg 20}) "2026-11-16")))
+      => 976
       "a fresh athlete has only planned work"
       (:done (first (sut/work-weeks ex model/athlete "2026-11-14"))) => 0)))
 
-(specification {:covers {`winterval.engine/plan-changes "814620,77ace8"}} "plan-changes"
+(specification {:covers {`winterval.engine/plan-changes "814620,44c79c"}} "plan-changes"
   (assertions
     "marks the day each later plan took over, with its lifts"
     (sut/plan-changes ex a2 "2026-11-23") => [{:date "2026-11-20" :lifts ["Snatch" "Goblet squat"]}]

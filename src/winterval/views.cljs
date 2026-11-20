@@ -73,6 +73,12 @@
    :corner-words {:class ["text-2xl" "leading-tight" "pt-1.5"]}
    :corner-unit {:class ["text-lg" "font-semibold"]}
    :quad-body   {:class ["grid" "gap-3" "border-t" "p-4"]}
+   ;; plan vs actual on the card: tappable name and Bell corner, today's picks
+   :corner-tap  {:class ["text-left" "hover:bg-muted" "focus-visible:bg-muted"]}
+   :name-tap    {:class ["min-h-11" "text-left"]}
+   :diff-dot    {:class ["ml-1.5" "mr-1" "inline-block" "size-2" "rounded-full" "bg-pick" "align-middle"]}
+   :diff-grid   {:class ["grid" "grid-cols-[5.5rem_minmax(0,1fr)]" "items-baseline" "gap-x-2" "gap-y-0.5"]}
+   :pick-row    {:class ["grid" "grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))]" "gap-1"]}
    :plan-line   {:class ["flex" "items-center" "justify-between" "gap-2" "text-base"]}
    :plan-label  {:class ["flex" "items-center" "gap-2" "text-muted-foreground"]}
    :log-row     {:class ["flex" "items-center" "justify-between" "gap-3" "border-b" "px-5" "py-4"
@@ -351,6 +357,19 @@
                       :on {:click [[:effort track-id session (when (not= n picked) n)]]}})
          n])]]))
 
+(defn- did-rx
+  "A listed lift as done: its prescription with any other variation or bell."
+  [rx actual]
+  (merge rx actual))
+
+(defn- plan-line
+  "Under a listed lift done differently from the plan: what the plan said."
+  [rx actual]
+  (when actual
+    [:div (sx :muted-xs) [:span (sx :diff-dot {:aria-hidden "true"})]
+     "plan " (when (:rx/exercise actual) (str (:exercise/name (m/exercises (:rx/exercise rx))) " "))
+     (:rx/kg rx) " kg"]))
+
 (defn- note-line
   "A saved difficulty and note, shown under its lift in lists."
   [note effort]
@@ -363,11 +382,16 @@
 (defn- corner
   "One of a card's four corners: label on top, the big value under it. A
   corner showing the running clock is highlighted and its number larger.
-  `body` replaces the value (the sets stepper once logged)."
-  ([cell] (corner cell nil))
-  ([{:keys [label value unit extra live]} body]
-   [:div (sx [:corner (when live :corner-live)])
-    [:span (sx :corner-label) label]
+  `body` replaces the value (the sets stepper once logged). A corner with
+  :plan differs from the plan today: a dot, and the planned value struck
+  through. With `on-click` the corner is a button."
+  ([cell] (corner cell nil nil))
+  ([cell body] (corner cell body nil))
+  ([{:keys [label value unit extra live plan]} body on-click]
+   [(if on-click :button :div)
+    (sx [:corner (when live :corner-live) (when on-click :corner-tap)]
+        (when on-click {:type "button" :on {:click on-click} :aria-label (str label ": change for today")}))
+    [:span (sx :corner-label) label (when plan [:span (sx :diff-dot {:aria-hidden "true"})])]
     (or body
         ;; one size class only: Tailwind's CSS order, not the class order,
         ;; would decide between two
@@ -375,7 +399,44 @@
                                         (> (count value) 6)                  :corner-words
                                         :else                                :corner-num)])
          value (when unit [:small (sx :corner-unit) " " unit])])
+    (when plan [:span (sx :muted-xs) "plan " [:s plan]])
     (when extra [:span (sx :muted-xs) extra])]))
+
+(declare tap)
+
+(defn- owned-bells
+  "Bells to pick from for today: the ones owned, plus the plan's."
+  [state planned-kg]
+  (sort (distinct (conj (vec (get-in state [:athlete :athlete/bells-kg])) planned-kg))))
+
+(defn- actual-picker
+  "Chips for today's variation or bell, the plan's marked; one tap picks."
+  [state id session kind rx did]
+  (let [planned-ex (:rx/exercise rx)
+        fam        (get-in m/exercises [planned-ex :exercise/family])]
+    [:div (sx :stack-xs)
+     [:span (sx :muted-xs) (if (= kind :variation) "Variation today" "Bell today")]
+     [:div (sx :pick-row {:role "group" :aria-label (if (= kind :variation) "Variation today" "Bell today")})
+      (if (= kind :variation)
+        (for [{vid :exercise/id short :exercise/variation} (:family/variations (m/family-index fam))]
+          (tap {:key vid :on? (= vid (:rx/exercise did))
+                :label [:span short (when (= vid planned-ex) [:span (sx :chip-sub) " · plan"])]}
+               [[:actual/set id session {:rx/exercise vid}]]))
+        (for [kg (owned-bells state (:rx/kg rx))]
+          (tap {:key kg :on? (= kg (:rx/kg did)) :aria (str kg " kg")
+                :label [:span kg (when (= kg (:rx/kg rx)) [:span (sx :chip-sub) " · plan"])]}
+               [[:actual/set id session {:rx/kg kg}]])))]]))
+
+(defn- actual-note
+  "Under a card that differs from the plan today: what differs, and the
+  way to keep it, when the plan can take it without starting over."
+  [id session rx did]
+  (let [ex-changed? (not= (:rx/exercise rx) (:rx/exercise did))]
+    [:div (sx :stack-xs)
+     [:p (sx :muted-xs) "Different from the plan today. Progress follows the plan and the sets you do."]
+     (when (or (not ex-changed?) (e/swappable? m/exercises (:rx/exercise rx) (:rx/exercise did)))
+       (ui/button (sx :full {:variant :outline :on {:click [[:actual/to-plan id session]]}})
+                  "Use this in the plan from now on"))]))
 
 (defn- corner-stepper
   "Sets done, adjustable, in the sets corner of a logged card."
@@ -395,33 +456,47 @@
   set in play; once logged, the sets corner adjusts the sets done."
   [state session {:keys [track rx entry]}]
   (let [id      (:track/id track)
-        sided   (:exercise/sided (ex track))
+        ;; what today is done as: the plan, or another variation or bell
+        did     (merge rx (if entry (:log/actual entry) (get-in state [:actual/today id])))
+        differs? (not= rx did)
+        did-ex  (m/exercises (:rx/exercise did))
+        sided   (:exercise/sided did-ex)
         timing? (= id (get-in state [:timer :track]))
         help?   (contains? (:help/open state) id)
-        [bell pace sets reps] (e/rx-cells sided rx)
+        picker  (let [[oid kind] (:actual/open state)] (when (= oid id) kind))
+        [bell pace sets reps] (e/rx-cells sided did)
+        bell    (cond-> bell (not= (:rx/kg rx) (:rx/kg did)) (assoc :plan (str (:rx/kg rx))))
         [pace sets] (if timing?
-                      (e/live-cells rx (get-in state [:timer :mode]) (timer-phase state))
+                      (e/live-cells did (get-in state [:timer :mode]) (timer-phase state))
                       [pace sets])]
     (ui/card (sx [:quad-card] {:density :flush :replicant/key (str id)})
       [:div (sx :band)
-       [:div (sx :inline)
-        [:span (sx :band-name) (ex-name track)]
-        (if entry (outcome-badge (:log/outcome entry)) (role-badge (:track/role track)))]
+       [:div (sx :stack-xs)
+        [:div (sx :inline)
+         [:button (sx :name-tap {:type "button" :aria-expanded (= picker :variation)
+                                 :aria-label (str (:exercise/name did-ex) ": change the variation for today")
+                                 :on {:click [[:actual/open id :variation]]}})
+          [:span (sx :band-name) (:exercise/name did-ex)] [:span (sx :muted-xs) " ▾"]]
+         (if entry (outcome-badge (:log/outcome entry)) (role-badge (:track/role track)))]
+        (when (not= (:rx/exercise rx) (:rx/exercise did))
+          [:span (sx :muted-xs) [:span (sx :diff-dot {:aria-hidden "true"})] "plan " [:s (ex-name track)]])]
        (ui/button {:variant :ghost :size :icon :aria-label "How to do it" :aria-expanded help?
                    :on {:click [[:card/help id]]}}
                   [:span (sx [:info-icon (when help? :info-on)]) "i"])]
       (when help?
         [:div (sx :help)
-         [:p (sx :body) (e/describe sided rx)]
-         [:p (sx :muted) "About " (est-minutes rx) " min."]])
+         [:p (sx :body) (e/describe sided did)]
+         [:p (sx :muted) "About " (est-minutes did) " min."]])
       [:div (sx :quad)
-       (corner bell)
+       (corner bell nil [[:actual/open id :bell]])
        (corner pace)
        (if entry
          (corner {:label "Sets done"} (corner-stepper id session entry))
          (corner sets))
        (corner reps)]
       [:div (sx :quad-body)
+       (when picker (actual-picker state id session picker rx did))
+       (when differs? (actual-note id session rx did))
        (cond
          entry   [:div (sx :stack-sm)
                   (let [n (e/sets-done entry) planned (:rx/sets (:log/rx entry))]
@@ -549,15 +624,16 @@
     (when (= today (:date s)) (ui/badge {} "Today"))]
    (when-let [late (:late-from s)]
      [:div (sx :muted-xs) "Moved from " (ch/fmt-date late) " (missed)"])
-   (for [{:keys [track rx outcome sets note effort]} (:slots s)
-         :let [t (e/track cyc track)]]
+   (for [{:keys [track rx outcome sets note effort actual]} (:slots s)
+         :let [t (e/track cyc track) did (did-rx rx actual)]]
      [:div {:replicant/key (str track)}
       [:div (sx :plan-line)
-       [:span (sx :plan-label) (ex-name t) (role-badge (:track/role t))]
+       [:span (sx :plan-label) (:exercise/name (m/exercises (:rx/exercise did))) (role-badge (:track/role t))]
        [:span (sx :inline)
-        [:span (sx :num) (e/fmt-rx rx)]
+        [:span (sx :num) (e/fmt-rx did)]
         (when sets [:span (sx :muted-xs) (sets-label sets)])
         (when outcome (outcome-badge outcome))]]
+      (plan-line rx actual)
       (note-line note effort)])])
 
 (defn- timeline-week [cyc cur today [week sessions]]
@@ -800,12 +876,13 @@
   "What Save will do, before it's tapped."
   [state draft]
   (let [cyc (cycle* state)]
-    (case (e/save-kind (e/cycle-setup cyc) draft)
-      :same [:p (sx :muted-xs) "No changes yet."]
-      :days [:p (sx :ok-note) "Keeps your progress: only weekdays move."]
-      :new  [:p (sx :hint) (if (seq (log* state))
-                             "Starts a new plan today: lifts or bells changed, so progress resets."
-                             "Replaces the plan. Nothing is logged yet, so nothing is lost.")])))
+    (case (e/save-kind m/exercises (e/cycle-setup cyc) draft)
+      :same  [:p (sx :muted-xs) "No changes yet."]
+      :days  [:p (sx :ok-note) "Keeps your progress: only weekdays move."]
+      :lifts [:p (sx :ok-note) "Keeps your progress: same lifts in another variation or with other bells."]
+      :new   [:p (sx :hint) (if (seq (log* state))
+                              "Starts a new plan today: a lift changed to a different exercise, or training days changed, so progress resets."
+                              "Replaces the plan. Nothing is logged yet, so nothing is lost.")])))
 
 (defn- plan-editor [state]
   (let [draft  (:plan/draft state)
@@ -848,14 +925,15 @@
 (defn- past-log [cyc log]
   (folded (str "Logged lifts (" (count log) ")")
     [:div (sx :stack-tight)
-     (for [[i {:log/keys [date track rx outcome sets note effort]}] (map-indexed vector log)
-           :let [t (e/track cyc track)]]
+     (for [[i {:log/keys [date track rx outcome sets note effort actual]}] (map-indexed vector log)
+           :let [t (e/track cyc track) did (did-rx rx actual)]]
        [:div {:replicant/key (str i)}
         [:div (sx :plan-line)
-         [:span (sx :muted-xs) date " · " (ex-name t) " " (name (:track/role t))]
-         [:span (sx :inline) [:span (sx :num) (e/fmt-rx rx)]
+         [:span (sx :muted-xs) date " · " (:exercise/name (m/exercises (:rx/exercise did))) " " (name (:track/role t))]
+         [:span (sx :inline) [:span (sx :num) (e/fmt-rx did)]
           (when sets [:span (sx :muted-xs) (sets-label sets)])
           (outcome-badge outcome)]]
+        (plan-line rx actual)
         (note-line note effort)])]))
 
 (defn- plan-history
@@ -1073,15 +1151,47 @@
      (if (empty? log)
        [:p (sx :muted) "Nothing logged yet. Lifts appear here after you tap Done."]
        (ui/card {:density :flush}
-         (for [[i {:log/keys [date session track rx outcome sets note effort]}] (reverse (map-indexed vector log))
-               :let [t (e/track cyc track)]]
+         (for [[i {:log/keys [date session track rx outcome sets note effort actual]}] (reverse (map-indexed vector log))
+               :let [t (e/track cyc track) did (did-rx rx actual)]]
            [:div (sx :log-row {:replicant/key (str "l" i)})
             [:div (sx [:stack-xs :grow])
-             [:div (sx :strong-sm) (ex-name t) " · " (e/fmt-rx rx)
+             [:div (sx :strong-sm) (:exercise/name (m/exercises (:rx/exercise did))) " · " (e/fmt-rx did)
               (when sets (str " · " (sets-label sets)))]
              [:div (sx :muted-xs) date " · session " (inc session) " · " (name (:track/role t))]
+             (plan-line rx actual)
              (note-line note effort)]
             (outcome-badge outcome)])))]))
+
+(defn- plan-vs-done
+  "Each lift of the current plan: work the logged sessions planned against
+  work done, how many were done differently, and the last one both ways."
+  [state]
+  (let [cyc  (cycle* state)
+        rows (filter #(pos? (:sessions %)) (e/plan-vs-done m/exercises cyc (log* state)))]
+    (when (seq rows)
+      (ui/card {}
+        (ui/card-header {}
+          (ui/card-title {} "Plan vs done")
+          (ui/card-description {} "Work in kg moved over the sessions logged in this plan."))
+        (ui/card-content (sx :stack-sm)
+          (for [{:keys [track sessions changed planned-kg done-kg last last-plan]} rows
+                :let [t (e/track cyc track)]]
+            [:div (sx :stack-xs {:replicant/key (str track)})
+             [:div (sx :between)
+              [:span (sx [:inline :strong-sm]) (ex-name t) (role-badge (:track/role t))]
+              [:span (sx :muted-xs) sessions (if (= 1 sessions) " session" " sessions")
+               (when (pos? changed) (str " · " changed " changed"))]]
+             [:div (sx :diff-grid)
+              [:span (sx :muted-xs) "Planned"] [:span (sx :num) (fmt-kg planned-kg)]
+              [:span (sx :muted-xs) "Done"]
+              [:span (sx :num) (fmt-kg done-kg)
+               (when (not= planned-kg done-kg)
+                 [:span (sx :muted-xs) (if (> done-kg planned-kg) " ▲ " " ▼ ")
+                  (fmt-kg (js/Math.abs (- done-kg planned-kg)))])]
+              (when (not= last last-plan)
+                (list [:span (sx :muted-xs) "Last time"]
+                      [:span (sx :muted-xs) (:exercise/name (m/exercises (:rx/exercise last))) " " (e/fmt-rx last)
+                       " · plan " (:exercise/name (m/exercises (:rx/exercise last-plan))) " " (e/fmt-rx last-plan)]))]]))))))
 
 (defn progress-view [state]
   (let [cyc      (cycle* state)
@@ -1100,6 +1210,7 @@
         (calendar sched today selected)
         (selected-session cyc today (some #(when (= selected (:date %)) %) sched))
         (reps-charts cyc sched (or (:chart/week state) week))))
+     (plan-vs-done state)
      (history state)]))
 
 ;; --- Settings ----------------------------------------------------------------
