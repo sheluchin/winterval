@@ -57,6 +57,7 @@
    ;; Today's workout card: a band, then four fixed corners (bell, pace,
    ;; sets, reps), so each number is always in the same place
    :quad-card   {:class ["overflow-hidden"]}
+   :text-center {:class ["text-center"]}
    ;; a page's sections, one on screen at a time: as many equal columns as sections
    :sections    {:class ["grid" "grid-flow-col" "auto-cols-fr" "gap-1" "rounded-lg" "bg-muted" "p-1"]}
    :section-btn {:class ["px-1" "text-sm" "leading-tight"]}
@@ -637,16 +638,6 @@
       (plan-line rx actual)
       (note-line note effort)])])
 
-(defn- timeline-week [cyc cur today [week sessions]]
-  (let [now? (= week cur)]
-    (ui/card {:replicant/key (str "w" week) :emphasis (if now? :ring :none)}
-      (ui/card-header {}
-        [:div (sx :between)
-         (ui/card-title {} "Week " week)
-         (when now? (ui/badge {} "This week"))])
-      (ui/card-content (sx :stack-sm)
-        (for [s sessions] (session-row cyc today s))))))
-
 ;; --- Plan setup, editor and history -------------------------------------------
 
 (declare folded)
@@ -1038,6 +1029,52 @@
            [:span (sx :inline) [:span (sx :legend-rule {:class ["border-dashed" "border-foreground"]})] "New plan"]
            [:span (sx :inline) [:span (sx :legend-rule {:class ["border-ring"]})] "Today"]])))))
 
+(defn- monday-of [date] (e/day->date (e/week-start (e/date->day date))))
+
+(defn- sessions-carousel
+  "This plan's sessions one week at a time: on top, its work per calendar
+  week (the same chart as Progress › Charts); under it, ‹ › step through
+  the plan's weeks, opening on this week. Tapping a bar opens the week
+  whose first session falls in it."
+  [state cyc sched cur today weeks]
+  (let [ws       (mapv key weeks)
+        picked   (:plan/week state)
+        w        (or (some #{picked} ws) (some #{cur} ws) (first ws))
+        i        (.indexOf (to-array ws) w)
+        sessions (val (nth weeks i))
+        ;; chart weeks are calendar weeks; each plan week sits in its first session's
+        to-week  (into {} (for [[wk ss] (rseq weeks)] [(monday-of (:date (first ss))) wk]))
+        step     (fn [d label aria]
+                   (let [to (get ws (+ i d))]
+                     (ui/button {:variant :outline :size :icon :aria-label aria :disabled (nil? to)
+                                 :on {:click [[:plan/week to]]}} label)))]
+    (list
+     (ui/card {:replicant/key "chart"}
+       (ui/card-content (sx :stack-sm)
+         [:div (sx :muted-xs) "kg moved per week in this plan · tap a week to open it"]
+         (ch/work-chart (let [from (monday-of (:date (first sched)))
+                              to   (monday-of (:date (peek sched)))]
+                          (filterv #(<= (compare from (:start %)) 0 (compare to (:start %)))
+                                   (e/work-weeks m/exercises (:athlete state) today)))
+                        [] today
+                        (monday-of (:date (first sessions)))
+                        {:fmt ch/fmt-tonnes :aria "kg moved per week in this plan, done and planned"
+                         :select (fn [start] (when-let [wk (to-week start)] [[:plan/week wk]]))})))
+     (ui/card {:replicant/key "week" :emphasis (if (= w cur) :ring :none)}
+       (ui/card-header {}
+         [:div (sx :between)
+          (step -1 "‹" "Previous week")
+          [:div (sx [:text-center] {:aria-live "polite"})
+           (ui/card-title {} "Week " w)
+           [:div (sx :muted-xs) (ch/fmt-date (:date (first sessions)))
+            (when (= w cur) " · this week")]]
+          (step 1 "›" "Next week")])
+       (ui/card-content (sx :stack-sm)
+         (for [s sessions] (session-row cyc today s))))
+     [:p (sx :muted-xs {:replicant/key "intro"})
+      "Dates follow your training days. Logged lifts show their result; "
+      "the rest assume Done, and a Partial lift pushes them back."])))
+
 (defn section
   "The section of `tab`'s page on screen: the one picked, else the first.
   The plan editor always shows on Plan's first section."
@@ -1065,8 +1102,7 @@
         today      (today-date state)
         sched      (schedule* state)
         cur        (:week (e/progress sched))
-        weeks      (sort-by key (group-by :week sched))
-        [past now] (split-with #(< (key %) cur) weeks)]
+        weeks      (vec (sort-by key (group-by :week sched)))]
     [:div (sx :stack)
      [:h2 (sx :h2) "Plan"]
      (section-bar state :plan)
@@ -1075,19 +1111,9 @@
                    (plan-editor state)
                    (current-plan-card (first (e/plan-timeline m/exercises (:athlete state) today))))
        :past     (plan-history state)
-       :sessions (list
-                  [:p (sx :muted {:replicant/key "intro"})
-                   "Dates follow your training days. Logged lifts show their result; "
-                   "the rest assume Done, and a Partial lift pushes them back."]
-                  (when (seq past)
-                    (ui/button {:variant :outline :replicant/key "past" :on {:click [[:plan/toggle-past]]}}
-                               (if (:plan/show-past? state)
-                                 "Hide earlier weeks"
-                                 (str "Show " (count past) " earlier week" (when (> (count past) 1) "s")))))
-                  (when (:plan/show-past? state) (for [w past] (timeline-week cyc cur today w)))
-                  (if (seq now)
-                    (for [w now] (timeline-week cyc cur today w))
-                    [:p (sx :muted) "This cycle's plan is finished. See Today to move up a bell."])))]))
+       :sessions (if (seq weeks)
+                   (sessions-carousel state cyc sched cur today weeks)
+                   [:p (sx :muted) "This cycle's plan is finished. See Today to move up a bell."]))]))
 
 ;; --- Log ---------------------------------------------------------------------
 
@@ -1144,18 +1170,32 @@
        [:span (str (parse-long day))]
        [:span (sx :cal-mark) (get-in cal-status [status :mark])]])))
 
-(defn- calendar [sched today selected]
-  (let [by-date (into {} (map (juxt :date identity)) sched)]
+(defn- calendar
+  "The plan's months, one at a time: ‹ › step through them. Opens on the
+  month picked last, else the selected day's, else the first."
+  [sched today selected picked]
+  (let [by-date (into {} (map (juxt :date identity)) sched)
+        yms     (ch/months (:date (first sched)) (:date (peek sched)))
+        ym      (or (some #{picked} yms) (some #{(some-> selected (subs 0 7))} yms) (first yms))
+        i       (.indexOf (to-array yms) ym)
+        step    (fn [d label aria]
+                  (let [to (get yms (+ i d))]
+                    (ui/button {:variant :outline :size :icon :aria-label aria :disabled (nil? to)
+                                :on {:click [[:cal/month to]]}} label)))]
     (ui/card {}
       (ui/card-content (sx :stack)
-        (for [ym (ch/months (:date (first sched)) (:date (peek sched)))]
-          [:div (sx :stack-tight {:replicant/key ym})
-           [:div (sx :strong-sm) (ch/month-title ym)]
-           [:div (sx :cal-grid)
-            (for [d e/weekday-order]
-              [:div (sx :cal-head {:replicant/key (name d)}) (subs (ch/weekday-short d) 0 2)])
-            (for [[i date] (map-indexed vector (apply concat (ch/month-weeks ym)))]
-              [:div {:replicant/key (str ym "-" i)} (cal-cell by-date today selected date)])]])
+        [:div (sx :stack-tight)
+         [:div (sx :between)
+          (step -1 "‹" "Previous month")
+          [:div (sx [:strong-sm :text-center] {:aria-live "polite"})
+           (ch/month-title ym)
+           [:div (sx :muted-xs) (inc i) " of " (count yms)]]
+          (step 1 "›" "Next month")]
+         [:div (sx :cal-grid)
+          (for [d e/weekday-order]
+            [:div (sx :cal-head {:replicant/key (name d)}) (subs (ch/weekday-short d) 0 2)])
+          (for [[i date] (map-indexed vector (apply concat (ch/month-weeks ym)))]
+            [:div {:replicant/key (str ym "-" i)} (cal-cell by-date today selected date)])]]
         [:div (sx :legend)
          (for [k cal-legend-order :let [{:keys [mark label class]} (cal-status k)]]
            [:span (sx :inline {:replicant/key (name k)})
@@ -1237,7 +1277,7 @@
                    [:p (sx :muted) "This cycle is finished. See Today to move up a bell."]
                    (list
                     (stat-tiles sched log cyc)
-                    (calendar sched today selected)
+                    (calendar sched today selected (:cal/month state))
                     (selected-session cyc today (some #(when (= selected (:date %)) %) sched))))
        :charts   (or (work-card state) [:p (sx :muted) "Nothing to chart yet."])
        :diff     (or (plan-vs-done state)

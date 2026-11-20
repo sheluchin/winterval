@@ -453,7 +453,8 @@
                      (assoc-in [:athlete :athlete/prefs :theme] t)
                      (toast (str "Theme: " (v/theme-label t) "."))))
 
-    :plan/toggle-past (update state :plan/show-past? not)
+    ;; which plan week Plan › Sessions shows
+    :plan/week (assoc state :plan/week (first args))
 
     ;; --- plan editor: the draft is view state; only :plan/save touches the athlete
     ;; a plan with nothing logged yet opens on the shape picker: building
@@ -553,6 +554,7 @@
     :work/metric  (assoc state :work/metric (first args))
     :work/family  (assoc state :work/family (first args))
     :cal/select   (assoc state :cal/selected (first args))
+    :cal/month    (assoc state :cal/month (first args))
     ;; a workout card's (i): show or hide how to do the lift
     :card/help    (update state :help/open (fn [open] (let [open (or open #{}) id (first args)]
                                                        (if (open id) (disj open id) (conj open id)))))

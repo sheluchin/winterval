@@ -129,12 +129,14 @@
   "Weekly work (kg moved) over every plan: a stacked Done/Planned column per
   week, month initials under the first week of each month, a dashed rule
   where a new plan took over, and today's week marked. Each week band is a
-  hit target that emits [:work/select start]. One chart for every weekly
-  measure: `opts` gives the axis's number format (:fmt) and the image's
-  description (:aria)."
-  [weeks changes today selected {:keys [fmt aria]}]
+  hit target that emits [:work/select start], on tap or hover. One chart
+  for every weekly measure: `opts` gives the axis's number format (:fmt),
+  the image's description (:aria), and optionally :select, a function from
+  a week's start to the actions its tap runs instead (nil: not tappable;
+  no hover then, so a pointer passing over doesn't jump around)."
+  [weeks changes today selected {:keys [fmt aria select]}]
   [[:vector ::ms/work-week] [:vector ::ms/plan-switch] ::ms/date [:maybe ::ms/date]
-   [:map [:fmt fn?] [:aria :string]] => vector?]
+   [:map [:fmt fn?] [:aria :string] [:select {:optional true} fn?]] => vector?]
   (let [{:keys [w h left right top bottom]} work-geom
         n      (max 1 (count weeks))
         top-v  (nice-max (reduce max 0 (map #(+ (:done %) (:planned %)) weeks)))
@@ -185,8 +187,10 @@
          (when first-of-month?
            [:text {:x (x-of i) :y (- h 5) :font-size 11 :fill (ink :label)}
             (subs (month-names (dec m)) 0 3)])
-         [:rect {:x (x-of i) :y 0 :width band :height h :fill "transparent" :class ["cursor-pointer"]
-                 :on {:click [[:work/select start]] :pointerenter [[:work/select start]]}}]])
+         (let [acts (if select (select start) [[:work/select start]])]
+           [:rect (cond-> {:x (x-of i) :y 0 :width band :height h :fill "transparent"}
+                    acts (assoc :class ["cursor-pointer"]
+                                :on (cond-> {:click acts} (nil? select) (assoc :pointerenter acts))))])])
       (for [{:keys [date]} changes :let [i (idx date)] :when i]
         (rule (str "c" date) i (ink :strong) "4 3" "New plan" 2))
       (when-let [i (idx today)]

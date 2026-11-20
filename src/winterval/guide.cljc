@@ -91,7 +91,8 @@
             "Shape › starts from how many training days, lifts per day and which weekdays, keeping lifts you already picked. A plan with nothing logged opens there."
             "Above Save it says what saving does. Other weekdays, other bells, or a like-for-like variation (dead clean for clean) keep your progress; a different exercise starts a new plan today. Anything to fix is listed there too."
             "Sessions always run in order onto your training weekdays. Miss one and it waits; train on an extra day and the next session comes forward, with the rest moving up behind it."
-            "Sessions lists every remaining session with its date. Logged lifts show their result; the rest assume Done, so a Partial lift or a missed day moves later sessions back."
+            "Sessions shows one week of the plan at a time, opening on this week; ‹ and › step through the rest. Logged lifts show their result; the rest assume Done, so a Partial lift or a missed day moves later sessions back."
+            "Above it, a chart shows this plan's kg moved per week, blue done and grey planned. Tap a week's bar to open that week."
             "Plan history keeps every earlier plan with its dates, lifts and logged lifts, newest first."]}
    {:id    :progress
     :tab   :log
@@ -101,6 +102,7 @@
             (str "The calendar marks each training day: " (cal-term :done) ", " (cal-term :partial)
                  " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
                  " for what's ahead. Today has an amber ring. Tap a day to see its lifts.")
+            "The calendar shows one month at a time, opening on the selected day's; ‹ and › step to the plan's other months."
             "Work per week puts every plan on one chart, week by week: Weight (kg moved), Minutes (estimated from each lift's timing) or Reps of one lift, any variation."
             "On it, blue is done and grey still planned; a dashed line marks each new plan, the amber line today. Tap a week for its numbers; it stays picked when you switch."
             "Plan vs done compares each lift's planned work with the work you did, in kg moved, and shows the last session both ways when they differ."

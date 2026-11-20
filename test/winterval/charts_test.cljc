@@ -75,7 +75,7 @@
     "shows whole tonnes from 10"
     (sut/fmt-tonnes 12400) => "12t"))
 
-(specification {:covers {`winterval.charts/work-chart "f51e3e,d8c6e9"
+(specification {:covers {`winterval.charts/work-chart "effd02,d8c6e9"
                          `winterval.charts/column-path "726384,310fde"}} "work-chart"
   (let [weeks   [{:start "2026-11-16" :done 1000 :planned 0}
                  {:start "2026-11-23" :done 500 :planned 500}
@@ -91,6 +91,11 @@
       "formats the axis as asked: minutes or reps as plain numbers"
       (every? (set (map last (nodes (sut/work-chart weeks changes "2026-11-24" nil {:fmt str :aria "min"}) :text)))
               ["0" "1000" "2000"]) => true
+      "with :select, a week's tap runs the actions it gives, without hover; nil makes a week inert"
+      (let [svg2 (sut/work-chart weeks changes "2026-11-24" nil
+                                 {:fmt str :aria "a" :select #(when (= % "2026-11-23") [[:plan/week 2]])})
+            ons  (map #(:on (second %)) (filter #(= "transparent" (:fill (second %))) (nodes svg2 :rect)))]
+        (filter some? ons)) => [{:click [[:plan/week 2]]}]
       "rounds only the top segment: Done under Planned stays square"
       (map #(boolean (re-find #"Q" (:d (second %)))) (nodes svg :path)) => [true false true true]
       "draws Done and Planned segments where they exist"
