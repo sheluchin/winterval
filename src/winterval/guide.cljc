@@ -27,6 +27,15 @@
   [:keyword => :string]
   (let [{:keys [mark label]} (v/cal-marks k)] (str mark " " label)))
 
+(>defn section-line
+  "The guide's line for a page split into sections, naming them as the
+  section bar does."
+  [tab]
+  [:keyword => :string]
+  (let [labels (map second (v/page-sections tab))]
+    (str "The row under the title shows one part of the page at a time: "
+         (str/join ", " (butlast labels)) " or " (last labels) ". Tap one to show it.")))
+
 (def quickstart
   "What the ? screen leads with: one short line per step, readable at a
   glance mid-workout. `sections` below is the full guide, folded under it."
@@ -75,7 +84,8 @@
    {:id    :plan
     :tab   :plan
     :title (tab-label :plan)
-    :items ["Your plan shows your week, Monday to Sunday: the training day on each weekday, and each lift's bell, HEAVY or LIGHT. A training day's two weekdays swap HEAVY and LIGHT."
+    :items [(section-line :plan)
+            "Your plan shows your week, Monday to Sunday: the training day on each weekday, and each lift's bell, HEAVY or LIGHT. A training day's two weekdays swap HEAVY and LIGHT."
             "Change plan shows each training day as a card. Tap two weekday chips to put it on them; a chip with a small number belongs to that other day, and tapping it moves the weekday here."
             "Each lift row shows its bell on the A and B weekday, so you see HEAVY and LIGHT swap. Tap a lift to pick its exercise, variation and bells; + Add a lift and + Add training day add more."
             "Shape › starts from how many training days, lifts per day and which weekdays, keeping lifts you already picked. A plan with nothing logged opens there."
@@ -86,7 +96,8 @@
    {:id    :progress
     :tab   :log
     :title (tab-label :log)
-    :items ["The tiles show the week you're in, sessions done, and the projected finish date, with how many days it has slipped."
+    :items [(section-line :log)
+            "Overview: the tiles show the week you're in, sessions done, and the projected finish date, with how many days it has slipped."
             (str "The calendar marks each training day: " (cal-term :done) ", " (cal-term :partial)
                  " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
                  " for what's ahead. Today has an amber ring. Tap a day to see its lifts.")

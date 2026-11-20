@@ -23,8 +23,8 @@
     "a calendar term reads as its mark then its legend word"
     (sut/cal-term :open) => "… In progress"))
 
-(specification {:covers {`winterval.guide/sections "a2c6e1"
-                         `winterval.guide/text "9dbbe3,18ce96"
+(specification {:covers {`winterval.guide/sections "5a3ac2"
+                         `winterval.guide/text "9dbbe3,c6b55b"
                          `winterval.vocab/tabs "d28265"
                          `winterval.vocab/outcomes "0509ba"
                          `winterval.vocab/cal-marks "3c281d"
@@ -44,6 +44,14 @@
     [(apply distinct? (map :id sut/sections)) (every? (comp seq :items) sut/sections)] => [true true]
     "keeps every line short enough to scan (under 240 characters)"
     (every? #(< (count %) 240) (mapcat :items sut/sections)) => true))
+
+(specification {:covers {`winterval.guide/section-line "6b7fe8,442d2d" `winterval.vocab/page-sections "17c55e"}} "section-line"
+  (assertions
+    "names a page's sections in the bar's order and words"
+    (sut/section-line :plan)
+    => "The row under the title shows one part of the page at a time: Plan, Sessions or Past plans. Tap one to show it."
+    "is in the guide for every page split into sections"
+    (every? (fn [tab] (some #{(sut/section-line tab)} (mapcat :items sut/sections))) (keys v/page-sections)) => true))
 
 (specification {:covers {`winterval.guide/quickstart "57415c"}} "quickstart"
   (assertions

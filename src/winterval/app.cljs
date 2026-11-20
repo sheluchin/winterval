@@ -548,6 +548,8 @@
 
     ;; view-only selections: not part of the athlete, so never an undo step
     :work/select  (assoc state :work/week (first args))
+    ;; which section of a page is on screen
+    :section      (let [[tab k] args] (assoc-in state [:section tab] k))
     :work/metric  (assoc state :work/metric (first args))
     :work/family  (assoc state :work/family (first args))
     :cal/select   (assoc state :cal/selected (first args))

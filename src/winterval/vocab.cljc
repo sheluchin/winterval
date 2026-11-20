@@ -29,6 +29,12 @@
   "[key label] for Settings' theme choice; the guide names each."
   [[:dark "Dark"] [:light "Light"] [:auto "Match phone"]])
 
+(def page-sections
+  "Tabs whose page is split into sections, shown one at a time under the
+  page title: [key label] in order, the first shown by default."
+  {:plan [[:plan "Plan"] [:sessions "Sessions"] [:past "Past plans"]]
+   :log  [[:overview "Overview"] [:charts "Charts"] [:diff "Plan/done"] [:history "History"]]})
+
 (def screens
   "Every screen ?tab= can open: the tabs plus the guide."
   (conj (set (map first tabs)) :guide))

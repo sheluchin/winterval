@@ -57,6 +57,9 @@
    ;; Today's workout card: a band, then four fixed corners (bell, pace,
    ;; sets, reps), so each number is always in the same place
    :quad-card   {:class ["overflow-hidden"]}
+   ;; a page's sections, one on screen at a time: as many equal columns as sections
+   :sections    {:class ["grid" "grid-flow-col" "auto-cols-fr" "gap-1" "rounded-lg" "bg-muted" "p-1"]}
+   :section-btn {:class ["px-1" "text-sm" "leading-tight"]}
    ;; the running lift over everything, tab bar (z-20) included, under
    ;; toasts (z-30): no scrolling, panning or zooming; taps still work
    :focus       {:class ["fixed" "inset-0" "z-[25]" "grid" "content-center" "gap-2" "overflow-hidden"
@@ -1035,6 +1038,28 @@
            [:span (sx :inline) [:span (sx :legend-rule {:class ["border-dashed" "border-foreground"]})] "New plan"]
            [:span (sx :inline) [:span (sx :legend-rule {:class ["border-ring"]})] "Today"]])))))
 
+(defn section
+  "The section of `tab`'s page on screen: the one picked, else the first.
+  The plan editor always shows on Plan's first section."
+  [state tab]
+  (let [ks (map first (voc/page-sections tab))
+        k  (get-in state [:section tab])]
+    (cond (and (= tab :plan) (:plan/draft state)) (first ks)
+          (some #{k} ks)                          k
+          :else                                   (first ks))))
+
+(defn- section-bar
+  "Under a page title: the page's sections, one on screen at a time, so the
+  page itself rarely scrolls. The tab bar picks pages; this picks within one."
+  [state tab]
+  (let [cur (section state tab)]
+    [:div (sx :sections {:role "group" :aria-label "Sections"})
+     (for [[k label] (voc/page-sections tab)]
+       [:button (sx [:seg-btn :section-btn (when (= k cur) :seg-on)]
+                    {:type "button" :replicant/key (name k) :aria-pressed (= k cur)
+                     :on {:click [[:section tab k]]}})
+        label])]))
+
 (defn plan-view [state]
   (let [cyc        (cycle* state)
         today      (today-date state)
@@ -1044,23 +1069,25 @@
         [past now] (split-with #(< (key %) cur) weeks)]
     [:div (sx :stack)
      [:h2 (sx :h2) "Plan"]
-     (if (:plan/draft state)
-       (plan-editor state)
-       (current-plan-card (first (e/plan-timeline m/exercises (:athlete state) today))))
-     (plan-history state)
-     [:div
-      [:h3 (sx :h3) "Sessions"]
-      [:p (sx :muted) "Dates follow your training days. Logged lifts show their result; "
-       "the rest assume Done, and a Partial lift pushes them back."]]
-     (when (seq past)
-       (ui/button {:variant :outline :on {:click [[:plan/toggle-past]]}}
-                  (if (:plan/show-past? state)
-                    "Hide earlier weeks"
-                    (str "Show " (count past) " earlier week" (when (> (count past) 1) "s")))))
-     (when (:plan/show-past? state) (for [w past] (timeline-week cyc cur today w)))
-     (if (seq now)
-       (for [w now] (timeline-week cyc cur today w))
-       [:p (sx :muted) "This cycle's plan is finished. See Today to move up a bell."])]))
+     (section-bar state :plan)
+     (case (section state :plan)
+       :plan     (if (:plan/draft state)
+                   (plan-editor state)
+                   (current-plan-card (first (e/plan-timeline m/exercises (:athlete state) today))))
+       :past     (plan-history state)
+       :sessions (list
+                  [:p (sx :muted {:replicant/key "intro"})
+                   "Dates follow your training days. Logged lifts show their result; "
+                   "the rest assume Done, and a Partial lift pushes them back."]
+                  (when (seq past)
+                    (ui/button {:variant :outline :replicant/key "past" :on {:click [[:plan/toggle-past]]}}
+                               (if (:plan/show-past? state)
+                                 "Hide earlier weeks"
+                                 (str "Show " (count past) " earlier week" (when (> (count past) 1) "s")))))
+                  (when (:plan/show-past? state) (for [w past] (timeline-week cyc cur today w)))
+                  (if (seq now)
+                    (for [w now] (timeline-week cyc cur today w))
+                    [:p (sx :muted) "This cycle's plan is finished. See Today to move up a bell."])))]))
 
 ;; --- Log ---------------------------------------------------------------------
 
@@ -1204,15 +1231,18 @@
         selected (or (:cal/selected state) (:date next-s))]
     [:div (sx :stack)
      [:h2 (sx :h2) "Progress"]
-     (if (empty? sched)
-       [:p (sx :muted) "This cycle is finished. See Today to move up a bell."]
-       (list
-        (stat-tiles sched log cyc)
-        (calendar sched today selected)
-        (selected-session cyc today (some #(when (= selected (:date %)) %) sched))
-        (work-card state)))
-     (plan-vs-done state)
-     (history state)]))
+     (section-bar state :log)
+     (case (section state :log)
+       :overview (if (empty? sched)
+                   [:p (sx :muted) "This cycle is finished. See Today to move up a bell."]
+                   (list
+                    (stat-tiles sched log cyc)
+                    (calendar sched today selected)
+                    (selected-session cyc today (some #(when (= selected (:date %)) %) sched))))
+       :charts   (or (work-card state) [:p (sx :muted) "Nothing to chart yet."])
+       :diff     (or (plan-vs-done state)
+                     [:p (sx :muted) "Log a lift to compare it with the plan."])
+       :history  (history state))]))
 
 ;; --- Settings ----------------------------------------------------------------
 
