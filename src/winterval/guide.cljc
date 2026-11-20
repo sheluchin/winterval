@@ -47,12 +47,14 @@
             "Want more lifts or more days? Add a second or third training day, each with its own lifts and two weekdays: say swings and cleans on Monday and Thursday (Days 1A and 1B), presses and get-ups on Tuesday and Friday (Days 2A and 2B)."
             "Light days grow a little each time you log them Done. Heavy days stay below that week's light work, so they feel crisp."
             "Each lift is a main exercise and a variation: a swing can be two-hand, one-arm, hand-to-hand or double; a press can be strict, push press, bottoms-up and more."
-            "Ballistic lifts (swings, cleans, snatches) add sets done every minute on the minute. Grinds (presses, squats, deadlifts, rows, get-ups) add ladders or sets with rest."
+            "Ballistic lifts (swings, cleans, snatches) add sets done every minute on the minute. Grinds (presses, squats, deadlifts, rows, half get-ups) add ladders or sets with rest."
+            "Full get-ups go every minute: one per side at the top of each minute, holding the bell through the rest, a minute added each light day."
             "When the light work reaches its top, the cycle is complete: the heavy bell becomes your new light bell."]}
    {:id    :today
     :tab   :today
     :title (tab-label :today)
-    :items ["Work through the cards top to bottom. Each card says the bell, the sets and how to do them."
+    :items ["Work through the cards top to bottom. Each card has four corners that never move: bell top left, pace or rest top right, sets bottom left, reps bottom right. Tap (i) for how to do the lift and about how long it takes."
+            "While the timer runs, the top right corner counts down and the bottom left shows the set you're on."
             "Start timer runs the sets for you: a set at the top of each minute, or your rest between ladders. It counts down 5 seconds with low ticks, then beeps: go."
             "The last 5 seconds of every timed minute or rest tick with a higher sound before the next beep, so you can get set without watching the screen. Sound and vibration can be turned off in Settings."
             (str "Then tap " (outcome-term :done) ". Sets done starts at the planned sets; adjust it with − and + to what you actually did.")
@@ -62,6 +64,8 @@
             "Missed a day? Nothing is skipped: the missed session waits on Today, marked with the day it was planned for, and the later sessions move with it."
             "Extra day? Today always shows the next session, with the day it was planned for. Log it today and the sessions after it move up."
             "Each logged lift has a note field for anything worth remembering: grip, form, how it felt. It saves when you leave the field; clear it to remove the note. Notes show in Plan and History."
+            (str (:label v/effort) ": tap 1 to 10 for how hard the lift felt, " (:low v/effort) " to " (:high v/effort)
+                 ". Tap your pick again to clear it. It shows with the note in Plan and History, and doesn't change your progression.")
             "Logged a lift by mistake? Tap Undo on its card to reopen it."
             "After the last lift you get a summary of the session and the day of the next one."
             (str "Once you've logged something, Today reminds you to back up when there's no backup yet or the last one is "

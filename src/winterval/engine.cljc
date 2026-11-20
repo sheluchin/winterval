@@ -323,7 +323,8 @@
   "A schedule slot from a track id, its prescription and its log entry, if any."
   [id rx entry]
   [:keyword ::ms/rx [:maybe ::ms/log-entry] => ::ms/sched-slot]
-  (cond-> {:track id :rx rx :outcome (:log/outcome entry)} (:log/sets entry) (assoc :sets (:log/sets entry)) (:log/note entry) (assoc :note (:log/note entry))))
+  (cond-> {:track id :rx rx :outcome (:log/outcome entry)} (:log/sets entry) (assoc :sets (:log/sets entry)) (:log/note entry) (assoc :note (:log/note entry))
+    (:log/effort entry) (assoc :effort (:log/effort entry))))
 
 (>defn- mark-late
   "Mark each session done (or set) after the day it was due: the first
@@ -450,6 +451,16 @@
               (if (str/blank? t) (dissoc e :log/note) (assoc e :log/note t))
               e))
           log)))
+
+(>defn set-effort
+  "Set how hard track `id`'s entry in `session` felt, 1 to 10; nil clears it."
+  [log session id n]
+  [::ms/log nat-int? :keyword [:maybe ::ms/effort] => ::ms/log]
+  (mapv (fn [e]
+          (if (and (= session (:log/session e)) (= id (:log/track e)))
+            (if n (assoc e :log/effort n) (dissoc e :log/effort))
+            e))
+        log))
 
 ;; --- Plan setup: lifts + bells + days <-> cycle --------------------------------
 
@@ -786,6 +797,38 @@
   [rx]
   [::ms/rx => :string]
   (str (:rx/kg rx) " kg  " (fmt-shape (rx-shape rx))))
+
+(>defn rx-cells
+  "The card's four corners, always in this order: bell, pace (or rest),
+  sets (or ladders), reps. Each is a label, a big value and optional unit
+  and small print, so the same number is always in the same place."
+  [sided {:rx/keys [kg sets rungs timing]}]
+  [::ms/sided ::ms/rx => ::ms/cells]
+  (let [ladder? (> (count rungs) 1)]
+    [{:label "Bell" :value (str kg) :unit "kg"}
+     (case (:timing/type timing)
+       :emom       {:label "Pace" :value "Every min"}
+       :fixed-rest {:label "Rest" :value (str (:timing/rest-s timing)) :unit "s"}
+       :continuous {:label "Pace" :value "Nonstop"})
+     {:label (if ladder? "Ladders" "Sets") :value (str sets)}
+     (cond-> {:label "Reps" :value (str/join "-" rungs)}
+       (= sided :alternating) (assoc :extra "per side"))]))
+
+(>defn live-cells
+  "While the timer runs, the pace and sets corners show the clock and the
+  set in play instead, marked :live."
+  [{:rx/keys [sets rungs]} mode {:keys [phase left] n :set}]
+  [::ms/rx [:enum :emom :fixed-rest] ::ms/timer-phase => [:tuple ::ms/cell ::ms/cell]]
+  (let [unit (if (and (= mode :fixed-rest) (> (count rungs) 1)) "Ladder" "Set")
+        of   (str "of " sets)
+        secs (fn [label] (cond-> {:label label :value (str left) :live true}
+                           (= mode :fixed-rest) (assoc :unit "s")))]
+    (case phase
+      :lead-in  [(secs "Get ready") {:label unit :value "1" :unit of :live true}]
+      :work     [(if (= mode :emom) (secs "Seconds left") {:label "Now" :value "Go" :live true})
+                 {:label unit :value (str (inc n)) :unit of :live true}]
+      :rest     [(assoc (secs "Rest") :unit "s") {:label (str "Next " (str/lower-case unit)) :value (str (inc n)) :unit of :live true}]
+      :finished [{:label "Timer" :value "Done" :live true} {:label (str unit "s") :value (str sets) :live true}])))
 
 (>defn- plural [n word]
   [nat-int? :string => :string]

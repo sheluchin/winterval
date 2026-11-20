@@ -280,6 +280,42 @@
     (sut/describe :bilateral (rx 16 1 [10] {:timing/type :continuous}))
     => "1 set of 10. Keep moving, no rest."))
 
+(specification {:covers {`winterval.engine/rx-cells "f12b06,383511"}} "rx-cells"
+  (let [swing (sut/rx-cells :bilateral (rx 24 4 [10] model/emom))
+        cp    (sut/rx-cells :alternating (rx 16 3 [3 2 1] model/rest-60))]
+    (assertions
+      "bell first, in kg"
+      (first swing) => {:label "Bell" :value "24" :unit "kg"}
+      "EMOM work reads as a pace"
+      (second swing) => {:label "Pace" :value "Every min"}
+      "rest work shows the rest instead, in seconds"
+      (second cp) => {:label "Rest" :value "60" :unit "s"}
+      "continuous work reads as nonstop"
+      (:value (second (sut/rx-cells :bilateral (rx 16 1 [10] {:timing/type :continuous})))) => "Nonstop"
+      "counts sets, or ladders when there are rungs"
+      [(nth swing 2) (nth cp 2)] => [{:label "Sets" :value "4"} {:label "Ladders" :value "3"}]
+      "reps are the rungs; per side for one-arm lifts"
+      [(nth swing 3) (nth cp 3)] => [{:label "Reps" :value "10"} {:label "Reps" :value "3-2-1" :extra "per side"}])))
+
+(specification {:covers {`winterval.engine/live-cells "8bf482"}} "live-cells"
+  (let [swing (rx 24 4 [10] model/emom)
+        cp    (rx 16 3 [3 2 1] model/rest-60)]
+    (assertions
+      "counts down the lead-in to the first set"
+      (sut/live-cells swing :emom {:phase :lead-in :set 0 :left 4})
+      => [{:label "Get ready" :value "4" :live true} {:label "Set" :value "1" :unit "of 4" :live true}]
+      "EMOM work shows the seconds left in the minute and the set in play"
+      (sut/live-cells swing :emom {:phase :work :set 1 :left 37})
+      => [{:label "Seconds left" :value "37" :live true} {:label "Set" :value "2" :unit "of 4" :live true}]
+      "work with rest has no clock: go"
+      (first (sut/live-cells cp :fixed-rest {:phase :work :set 0 :left nil})) => {:label "Now" :value "Go" :live true}
+      "rest counts down in seconds, with the next ladder"
+      (sut/live-cells cp :fixed-rest {:phase :rest :set 1 :left 45})
+      => [{:label "Rest" :value "45" :unit "s" :live true} {:label "Next ladder" :value "2" :unit "of 3" :live true}]
+      "finished shows done and the total"
+      (sut/live-cells swing :emom {:phase :finished :set 4 :left nil})
+      => [{:label "Timer" :value "Done" :live true} {:label "Sets" :value "4" :live true}])))
+
 (specification {:covers {`winterval.engine/next-step "fa5fcf,d4ff9b"}} "next-step"
   (let [failed (log-session [] {:cp-light :partial})
         done2  (-> [] (log-session {}) (log-session {}))
@@ -348,7 +384,7 @@
 
 (defn- rows [sched] (mapv (juxt :date :projected? #(mapv :outcome (:slots %))) sched))
 
-(specification {:covers {`winterval.engine/schedule   "3117c6,7290c3"
+(specification {:covers {`winterval.engine/schedule   "3117c6,b4e778"
                          `winterval.engine/session-of "e477a6"}} "schedule"
   (behavior "with nothing logged"
     (let [s (sut/schedule cyc ex [] "2026-11-12")]
@@ -647,8 +683,8 @@
       "replaces an unstarted plan without adding history"
       (:athlete/history (:athlete (sut/change-plan ex model/athlete snatch+squat "2026-11-20"))) => [])))
 
-(specification {:covers {`winterval.engine/plan-timeline "b07363,bd7369"
-                         `winterval.engine/plan-row      "5ac6c6,b67800"}} "plan-timeline"
+(specification {:covers {`winterval.engine/plan-timeline "b07363,bc4f8c"
+                         `winterval.engine/plan-row      "5ac6c6,ed22b1"}} "plan-timeline"
   (let [a  (:athlete (sut/change-plan ex (logged-athlete) snatch+squat "2026-11-20"))
         tl (sut/plan-timeline ex a "2026-11-21")]
     (assertions
@@ -703,8 +739,8 @@
 
 ;; --- Missed days and extra sets ------------------------------------------------
 
-(specification {:covers {`winterval.engine/schedule   "3117c6,7290c3"
-                         `winterval.engine/sched-slot "f6f9cb"
+(specification {:covers {`winterval.engine/schedule   "3117c6,b4e778"
+                         `winterval.engine/sched-slot "5b4636"
                          `winterval.engine/mark-late  "ab5eb7,fcb806"}} "schedule: missed days"
   (let [l0 (log-session [] {})]   ; Day A done Mon 16 Nov; Day B is due Thu 19
     (assertions
@@ -842,6 +878,25 @@
       "shows in the schedule with its lift"
       (:note (first (:slots (first (sut/schedule cyc ex n "2026-11-16"))))) => "grip slipped on set 2")))
 
+(specification {:covers {`winterval.engine/set-effort "224e69"}} "set-effort"
+  (let [l0 (log-session [] {})
+        d  (sut/set-effort l0 0 :swing-heavy 7)]
+    (assertions
+      "rates that lift's entry"
+      (:log/effort (first d)) => 7
+      "leaves other entries alone"
+      (second d) => (second l0)
+      "touches only that session's entry for the lift"
+      (let [l3 (-> l0 (log-session {}) (log-session {}))]   ; swing-heavy in sessions 0 and 2
+        (:log/effort (first (sut/set-effort l3 2 :swing-heavy 3))))
+      => nil
+      "replaces an earlier rating"
+      (:log/effort (first (sut/set-effort d 0 :swing-heavy 9))) => 9
+      "nil clears it, leaving the log as it was"
+      (sut/set-effort d 0 :swing-heavy nil) => l0
+      "shows in the schedule with its lift"
+      (:effort (first (:slots (first (sut/schedule cyc ex d "2026-11-16"))))) => 7)))
+
 ;; --- Work over time, across plans ----------------------------------------------
 
 (def a1 (assoc model/athlete :athlete/log (log-session [] {})))   ; Day A done Mon 16 Nov
@@ -860,7 +915,7 @@
     (map #(sut/day->date (sut/week-start (sut/date->day %))) ["2026-11-16" "2026-11-19" "2026-11-22"])
     => ["2026-11-16" "2026-11-16" "2026-11-16"]))
 
-(specification {:covers {`winterval.engine/work-weeks "37a8d3,c20fdd"
+(specification {:covers {`winterval.engine/work-weeks "37a8d3,1182ef"
                          `winterval.engine/rx-work    "8dc074,7e84de"}} "work-weeks"
   (let [wks (sut/work-weeks ex a2 "2026-11-23")]
     (assertions
@@ -879,7 +934,7 @@
       "a fresh athlete has only planned work"
       (:done (first (sut/work-weeks ex model/athlete "2026-11-14"))) => 0)))
 
-(specification {:covers {`winterval.engine/plan-changes "814620,62b8f5"}} "plan-changes"
+(specification {:covers {`winterval.engine/plan-changes "814620,77ace8"}} "plan-changes"
   (assertions
     "marks the day each later plan took over, with its lifts"
     (sut/plan-changes ex a2 "2026-11-23") => [{:date "2026-11-20" :lifts ["Snatch" "Goblet squat"]}]

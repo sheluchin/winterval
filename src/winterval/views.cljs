@@ -52,11 +52,27 @@
    :note        {:class ["text-sm" "italic" "text-muted-foreground" "break-words"]}
    :body        {:class ["text-base" "leading-relaxed"]}
    :strong-sm   {:class ["text-base" "font-medium"]}
-   :rx          {:class ["text-4xl" "font-bold" "tabular-nums"]}
    :num         {:class ["font-medium" "tabular-nums"]}
-   :timer-box   {:class ["grid" "gap-4" "rounded-lg" "bg-muted" "p-5" "text-center"]}
-   :timer-big   {:class ["text-9xl" "font-extrabold" "leading-none" "tabular-nums"]}
-   :timer-sub   {:class ["mt-3" "text-lg" "text-muted-foreground"]}
+   :timer-sub   {:class ["text-lg" "text-muted-foreground"]}
+   ;; Today's workout card: a band, then four fixed corners (bell, pace,
+   ;; sets, reps), so each number is always in the same place
+   :quad-card   {:class ["overflow-hidden"]}
+   :band        {:class ["flex" "items-center" "justify-between" "gap-2" "border-b" "py-1.5" "pr-1.5" "pl-4"]}
+   :band-name   {:class ["text-xl" "font-semibold" "leading-tight"]}
+   :info-icon   {:class ["grid" "size-6" "place-items-center" "rounded-full" "border-2" "border-current"
+                         "text-sm" "font-bold" "italic" "font-serif" "text-muted-foreground"]}
+   :info-on     {:class ["text-foreground"]}
+   :help        {:class ["grid" "gap-1" "border-b" "bg-muted" "px-4" "py-3"]}
+   :quad        {:class ["grid" "grid-cols-2" "[&>*:nth-child(odd)]:border-r" "[&>*:nth-child(-n+2)]:border-b"]}
+   :corner      {:class ["grid" "min-h-24" "min-w-0" "content-start" "px-4" "pt-2.5" "pb-3"]}
+   :corner-live {:class ["bg-pick/15" "text-pick"]}
+   :corner-label {:class ["text-sm" "font-semibold" "uppercase" "tracking-wide" "opacity-75"]}
+   :corner-value {:class ["font-extrabold" "tabular-nums" "whitespace-nowrap"]}
+   :corner-num  {:class ["text-4xl" "leading-tight"]}
+   :corner-huge {:class ["text-6xl" "leading-none"]}
+   :corner-words {:class ["text-2xl" "leading-tight" "pt-1.5"]}
+   :corner-unit {:class ["text-lg" "font-semibold"]}
+   :quad-body   {:class ["grid" "gap-3" "border-t" "p-4"]}
    :plan-line   {:class ["flex" "items-center" "justify-between" "gap-2" "text-base"]}
    :plan-label  {:class ["flex" "items-center" "gap-2" "text-muted-foreground"]}
    :log-row     {:class ["flex" "items-center" "justify-between" "gap-3" "border-b" "px-5" "py-4"
@@ -160,6 +176,9 @@
    :seg         {:class ["grid" "grid-cols-3" "gap-1" "rounded-lg" "bg-muted" "p-1"]}
    :seg-btn     {:class ["min-h-11" "rounded-md" "text-base" "font-medium" "text-muted-foreground"]}
    :seg-on      {:class ["bg-background" "text-foreground" "shadow-sm"]}
+   ;; ten numbers across a phone: narrow cells, still 44px tall
+   :effort      {:class ["grid" "grid-cols-10" "gap-0.5" "rounded-lg" "bg-muted" "p-1"]}
+   :effort-btn  {:class ["px-0" "text-sm" "tabular-nums"]}
    :layout      {:class ["grid" "gap-2" "rounded-xl" "border" "bg-card" "p-3" "text-left" "hover:bg-muted"]}
    :layout-on   {:class ["border-pick" "ring-2" "ring-pick"]}
    :full        {:class ["w-full"]}
@@ -236,38 +255,38 @@
 
 ;; --- Timer -------------------------------------------------------------------
 
-(defn- big [x] [:div (sx :timer-big) x])
-(defn- sub [& xs] (into [:div (sx :timer-sub)] xs))
 
 (defn- alternating? [rx]
   (= :alternating (get-in m/exercises [(:rx/exercise rx) :exercise/sided])))
 
-(defn timer-view [{:keys [timer now]}]
+(defn- timer-phase [{:keys [timer now]}]
+  (t/phase (dissoc timer :phase) now))
+
+(defn timer-controls
+  "Under the card's corners while its timer runs: what to do right now in
+  words, the button that ends a set with rest, and Stop. The clock and the
+  set in play are in the corners."
+  [{:keys [timer] :as state}]
   (let [{:keys [rx mode done]} timer
-        {:keys [phase left] n :set} (t/phase (dissoc timer :phase) now)
+        {:keys [phase] n :set} (timer-phase state)
         sets  (:rx/sets rx)
         rungs (:rx/rungs rx)
-        unit  (if (and (= mode :fixed-rest) (> (count rungs) 1)) "ladder" "set")
-        stop  (ui/button (sx :full {:variant :ghost :on {:click [[:timer/stop]]}}) "Stop timer")]
-    [:div (sx :timer-box)
-     (case phase
-       :lead-in  [:div (big left) (sub "Get ready: " unit " 1 of " sets " starts on the beep")]
-       :finished [:div (big "Done") (sub "Log how it went below")]
-       :rest     [:div (big left) (sub "Rest. Then " unit " " (inc n) " of " sets)]
-       :work     (if (= mode :emom)
-                   [:div (big left)
-                    (sub "Set " (inc n) " of " sets ": do " (str/join "/" rungs)
-                         " now, then rest until the beep")]
-                   [:div (big "Go")
-                    (sub unit " " (inc n) " of " sets ": "
-                         (if (> (count rungs) 1)
-                           (str (str/join "-" rungs)
-                                (when (alternating? rx) ", left then right each rung"))
-                           (str (first rungs) " reps" (when (alternating? rx) " per side"))))]))
+        unit  (if (and (= mode :fixed-rest) (> (count rungs) 1)) "ladder" "set")]
+    [:div (sx :stack-sm)
+     [:div (sx :timer-sub)
+      (case phase
+        :lead-in  (str "Get ready: " unit " 1 starts on the beep.")
+        :finished "Log how it went below."
+        :rest     (str "Rest. Then " unit " " (inc n) ".")
+        :work     (if (= mode :emom)
+                    (str "Do " (str/join "/" rungs) " now, then rest until the beep.")
+                    (if (> (count rungs) 1)
+                      (str (str/join "-" rungs) (when (alternating? rx) ", left then right each rung") ".")
+                      (str (first rungs) " reps" (when (alternating? rx) " per side") "."))))]
      (when (and (= mode :fixed-rest) (< done sets) (not= phase :lead-in))
        (ui/button (sx :full {:size :lg :on {:click [[:timer/set-done]]}})
                   (str "Finished " unit " " (inc done) ", start rest")))
-     stop]))
+     (ui/button (sx :full {:variant :ghost :on {:click [[:timer/stop]]}}) "Stop timer")]))
 
 ;; --- Today -------------------------------------------------------------------
 
@@ -315,40 +334,111 @@
              :value (:log/note entry "")
              :on {:change [[:note track-id session :event/target.value]]}}))
 
-(defn- note-line
-  "A saved note, shown under its lift in lists."
-  [note]
-  (when note [:div (sx :note) "“" note "”"]))
+(defn- effort-row
+  "How hard a logged lift felt: 1 to 10, one tap; tapping the pick clears it."
+  [track-id session entry label]
+  (let [picked (:log/effort entry)
+        {:keys [low high] title :label} voc/effort]
+    [:div (sx :stack-xs)
+     [:div (sx :between)
+      [:span (sx :muted-xs) title]
+      [:span (sx :muted-xs) low " · " high]]
+     [:div (sx :effort {:role "group" :aria-label (str title " for " label)
+                        :replicant/key (str "effort-" (name track-id) "-" session)})
+      (for [n (range 1 11)]
+        [:button (sx [:seg-btn :effort-btn (when (= n picked) :seg-on)]
+                     {:type "button" :replicant/key (str n) :aria-pressed (= n picked)
+                      :on {:click [[:effort track-id session (when (not= n picked) n)]]}})
+         n])]]))
 
-(defn slot-card [state session {:keys [track rx entry]}]
+(defn- note-line
+  "A saved difficulty and note, shown under its lift in lists."
+  [note effort]
+  (when (or note effort)
+    [:div (sx :note)
+     (when effort (str/replace (:shown voc/effort) "{n}" (str effort)))
+     (when (and note effort) " · ")
+     (when note (str "“" note "”"))]))
+
+(defn- corner
+  "One of a card's four corners: label on top, the big value under it. A
+  corner showing the running clock is highlighted and its number larger.
+  `body` replaces the value (the sets stepper once logged)."
+  ([cell] (corner cell nil))
+  ([{:keys [label value unit extra live]} body]
+   [:div (sx [:corner (when live :corner-live)])
+    [:span (sx :corner-label) label]
+    (or body
+        ;; one size class only: Tailwind's CSS order, not the class order,
+        ;; would decide between two
+        [:span (sx [:corner-value (cond (and live (re-matches #"\d+" value)) :corner-huge
+                                        (> (count value) 6)                  :corner-words
+                                        :else                                :corner-num)])
+         value (when unit [:small (sx :corner-unit) " " unit])])
+    (when extra [:span (sx :muted-xs) extra])]))
+
+(defn- corner-stepper
+  "Sets done, adjustable, in the sets corner of a logged card."
+  [track-id session entry]
+  (let [n (e/sets-done entry)]
+    [:div (sx :inline)
+     (ui/button {:variant :outline :size :icon :aria-label "One set fewer" :disabled (zero? n)
+                 :on {:click [[:adjust track-id session -1]]}} "−")
+     [:span (sx [:num :stepper-value]) (str n)]
+     (ui/button {:variant :outline :size :icon :aria-label "One set more"
+                 :on {:click [[:adjust track-id session 1]]}} "+")]))
+
+(defn slot-card
+  "A lift on Today: a band with its name, HEAVY/LIGHT (or the logged
+  result) and an (i) for how to do it, then four fixed corners: bell, pace,
+  sets, reps. While its timer runs, pace and sets show the clock and the
+  set in play; once logged, the sets corner adjusts the sets done."
+  [state session {:keys [track rx entry]}]
   (let [id      (:track/id track)
-        timing? (= id (get-in state [:timer :track]))]
-    (ui/card {:replicant/key (str id)}
-      (ui/card-header {}
-        [:div (sx :between)
-         (ui/card-title {} (ex-name track))
-         (role-badge (:track/role track))]
-        (ui/card-description {} "About " (est-minutes rx) " min"))
-      (ui/card-content (sx :content-gap)
-        [:div (sx :rx) (e/fmt-rx rx)]
-        [:p (sx :body) (e/describe (:exercise/sided (ex track)) rx)]
-        (cond
-          entry   [:div (sx :stack-sm)
-                   [:div (sx :between)
-                    [:div (sx :inline)
-                     [:span (sx :muted) "Logged"] (outcome-badge (:log/outcome entry))]
-                    (unlog-button id session)]
-                   (sets-stepper id session entry)
-                   (note-field id session entry (ex-name track))]
-          timing? (timer-view state)
-          :else   (ui/button (sx :full {:size :lg :on {:click [[:timer/start id]]}})
-                             "Start timer")))
-      ;; one way to log: Done, then lower Sets done if you stopped short
-      (when-not entry
-        (let [{:keys [label mark]} (outcomes :done)]
-          (ui/card-footer {}
-            (ui/button (sx :grow {:size :touch :on {:click [[:log id :done]]}})
-                       (str mark " " label))))))))
+        sided   (:exercise/sided (ex track))
+        timing? (= id (get-in state [:timer :track]))
+        help?   (contains? (:help/open state) id)
+        [bell pace sets reps] (e/rx-cells sided rx)
+        [pace sets] (if timing?
+                      (e/live-cells rx (get-in state [:timer :mode]) (timer-phase state))
+                      [pace sets])]
+    (ui/card (sx [:quad-card] {:density :flush :replicant/key (str id)})
+      [:div (sx :band)
+       [:div (sx :inline)
+        [:span (sx :band-name) (ex-name track)]
+        (if entry (outcome-badge (:log/outcome entry)) (role-badge (:track/role track)))]
+       (ui/button {:variant :ghost :size :icon :aria-label "How to do it" :aria-expanded help?
+                   :on {:click [[:card/help id]]}}
+                  [:span (sx [:info-icon (when help? :info-on)]) "i"])]
+      (when help?
+        [:div (sx :help)
+         [:p (sx :body) (e/describe sided rx)]
+         [:p (sx :muted) "About " (est-minutes rx) " min."]])
+      [:div (sx :quad)
+       (corner bell)
+       (corner pace)
+       (if entry
+         (corner {:label "Sets done"} (corner-stepper id session entry))
+         (corner sets))
+       (corner reps)]
+      [:div (sx :quad-body)
+       (cond
+         entry   [:div (sx :stack-sm)
+                  (let [n (e/sets-done entry) planned (:rx/sets (:log/rx entry))]
+                    (cond
+                      (< n planned) [:div (sx :muted-xs) n " of " planned " planned: next time repeats this step."]
+                      (> n planned) [:div (sx :muted-xs) n " of " planned " planned."]))
+                  (effort-row id session entry (ex-name track))
+                  (note-field id session entry (ex-name track))
+                  (unlog-button id session)]
+         timing? (timer-controls state)
+         :else   (ui/button (sx :full {:size :lg :on {:click [[:timer/start id]]}})
+                            "Start timer"))
+       ;; one way to log: Done, then lower Sets done if you stopped short
+       (when-not entry
+         (let [{:keys [label mark]} (outcomes :done)]
+           (ui/button (sx :full {:variant :outline :size :touch :on {:click [[:log id :done]]}})
+                      (str mark " " label))))])))
 
 (declare schedule* today-date)
 
@@ -375,6 +465,7 @@
             [:span (sx :strong-sm) (ex-name t) " · " (e/fmt-rx rx)]
             [:div (sx :inline) (outcome-badge outcome) (unlog-button track session)]]
            (sets-stepper track session entry)
+           (effort-row track session entry (ex-name t))
            (note-field track session entry (ex-name t))
            [:div (sx :muted-xs)
             (case (:kind step)
@@ -458,7 +549,7 @@
     (when (= today (:date s)) (ui/badge {} "Today"))]
    (when-let [late (:late-from s)]
      [:div (sx :muted-xs) "Moved from " (ch/fmt-date late) " (missed)"])
-   (for [{:keys [track rx outcome sets note]} (:slots s)
+   (for [{:keys [track rx outcome sets note effort]} (:slots s)
          :let [t (e/track cyc track)]]
      [:div {:replicant/key (str track)}
       [:div (sx :plan-line)
@@ -467,7 +558,7 @@
         [:span (sx :num) (e/fmt-rx rx)]
         (when sets [:span (sx :muted-xs) (sets-label sets)])
         (when outcome (outcome-badge outcome))]]
-      (note-line note)])])
+      (note-line note effort)])])
 
 (defn- timeline-week [cyc cur today [week sessions]]
   (let [now? (= week cur)]
@@ -757,7 +848,7 @@
 (defn- past-log [cyc log]
   (folded (str "Logged lifts (" (count log) ")")
     [:div (sx :stack-tight)
-     (for [[i {:log/keys [date track rx outcome sets note]}] (map-indexed vector log)
+     (for [[i {:log/keys [date track rx outcome sets note effort]}] (map-indexed vector log)
            :let [t (e/track cyc track)]]
        [:div {:replicant/key (str i)}
         [:div (sx :plan-line)
@@ -765,7 +856,7 @@
          [:span (sx :inline) [:span (sx :num) (e/fmt-rx rx)]
           (when sets [:span (sx :muted-xs) (sets-label sets)])
           (outcome-badge outcome)]]
-        (note-line note)])]))
+        (note-line note effort)])]))
 
 (defn- plan-history
   "Rule 8: every plan, newest first, so changing plans never loses the record."
@@ -982,14 +1073,14 @@
      (if (empty? log)
        [:p (sx :muted) "Nothing logged yet. Lifts appear here after you tap Done."]
        (ui/card {:density :flush}
-         (for [[i {:log/keys [date session track rx outcome sets note]}] (reverse (map-indexed vector log))
+         (for [[i {:log/keys [date session track rx outcome sets note effort]}] (reverse (map-indexed vector log))
                :let [t (e/track cyc track)]]
            [:div (sx :log-row {:replicant/key (str "l" i)})
             [:div (sx [:stack-xs :grow])
              [:div (sx :strong-sm) (ex-name t) " · " (e/fmt-rx rx)
               (when sets (str " · " (sets-label sets)))]
              [:div (sx :muted-xs) date " · session " (inc session) " · " (name (:track/role t))]
-             (note-line note)]
+             (note-line note effort)]
             (outcome-badge outcome)])))]))
 
 (defn progress-view [state]

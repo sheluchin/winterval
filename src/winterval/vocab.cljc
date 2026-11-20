@@ -20,6 +20,11 @@
   [[:mon "Monday"] [:tue "Tuesday"] [:wed "Wednesday"] [:thu "Thursday"]
    [:fri "Friday"] [:sat "Saturday"] [:sun "Sunday"]])
 
+(def effort
+  "The 1-10 difficulty on a logged lift: its name, the ends of the scale,
+  and how lists show it ({n} is the number)."
+  {:label "Difficulty" :low "1 easy" :high "10 all-out" :shown "Difficulty {n}/10"})
+
 (def themes
   "[key label] for Settings' theme choice; the guide names each."
   [[:dark "Dark"] [:light "Light"] [:auto "Match phone"]])

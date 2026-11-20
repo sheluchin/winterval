@@ -95,9 +95,11 @@
      (variation :kb/renegade-row "Renegade row" "Renegade (plank)" :alternating (sets-of [5] 3 5 60))]}
    {:family/id :get-up :family/name "Get-up" :family/kind :grind
     :family/variations
-    ;; about 45 s per side for each full get-up, half that for a half
-    [(variation :kb/get-up "Turkish get-up" "Full" :alternating (sets-of [1] 3 10 30)
-                {:exercise/rate-per-min 1.33})
+    ;; full get-ups: one per side at the top of each minute, holding the bell
+    ;; through the rest of the minute; 3 -> 10 minutes, a minute added every
+    ;; light day. Half get-ups: about 15 s each, sets with rest
+    [(variation :kb/get-up "Turkish get-up" "Full" :alternating
+                (assoc (sets-of [1] 3 10 30) :program/timing emom))
      (variation :kb/half-get-up "Half get-up" "Half (to sitting)" :alternating (sets-of [3] 3 5 30)
                 {:exercise/rate-per-min 4})]}])
 

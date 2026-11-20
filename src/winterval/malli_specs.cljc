@@ -123,7 +123,10 @@
                 ;; sets actually done, when they differ from :rx/sets; logged
                 ;; volume only, it doesn't change progression
                 [:log/sets {:optional true} nat-int?]
-                [:log/note {:optional true} [:string {:min 1 :max 500}]]]
+                [:log/note {:optional true} [:string {:min 1 :max 500}]]
+                [:log/effort {:optional true} ::effort]]
+   ;; how hard a logged lift felt: 1 easy .. 10 all-out
+   ::effort    [:int {:min 1 :max 10}]
    ::log       [:vector ::log-entry]
    ;; :theme absent is :dark, the look before there was a choice
    ::prefs     [:map [:sound? :boolean] [:vibrate? :boolean]
@@ -211,7 +214,9 @@
    ;; Today's backup reminder: none made yet, or days since the last one
    ::backup-due [:maybe [:or [:= :never] nat-int?]]
    ::sched-slot [:map [:track :keyword] [:rx ::rx] [:outcome [:maybe ::outcome]]
-                 [:sets {:optional true} nat-int?]]
+                 [:sets {:optional true} nat-int?]
+                 [:note {:optional true} :string]
+                 [:effort {:optional true} ::effort]]
    ::session    [:map
                  [:session nat-int?]
                  [:week pos-int?]
@@ -248,6 +253,15 @@
                   [:set nat-int?]                      ; 0-based set in play
                   [:left [:maybe pos-int?]]]           ; whole seconds to the next change
    ::cue         [:maybe [:enum :lead-tick :end-tick :go :finish]]
+
+   ;; --- Workout card corners ------------------------------------------------
+   ;; one corner of a card: label, big value, optional unit and small print;
+   ;; :live while it shows the running timer
+   ::cell        [:map [:label :string] [:value :string]
+                  [:unit {:optional true} :string]
+                  [:extra {:optional true} :string]
+                  [:live {:optional true} :boolean]]
+   ::cells       [:tuple ::cell ::cell ::cell ::cell]
 
    ;; --- UI ----------------------------------------------------------------
    ::classes   [:vector :string]

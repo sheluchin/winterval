@@ -22,18 +22,24 @@
   - :log/extra-sets (on top of the prescription) becomes :log/sets, the sets
     actually done;
   - Failed is gone: it and an old Partial become Partial with the sets they
-    counted before, none, until adjusted."
+    counted before, none, until adjusted;
+  - full get-ups in the current plan follow the catalog's timing (they were
+    sets with rest, now every minute). Logs and earlier plans keep theirs."
   [athlete]
-  (walk/postwalk (fn [x]
-                   (if-not (and (map? x) (:log/outcome x))
-                     x
-                     (let [n (:log/extra-sets x)]
-                       (cond-> (dissoc x :log/extra-sets)
-                         n (assoc :log/sets (+ n (get-in x [:log/rx :rx/sets])))
-                         (#{:partial :failed} (:log/outcome x))
-                         (-> (assoc :log/outcome :partial)
-                             (update :log/sets #(or % 0)))))))
-                 athlete))
+  (-> (walk/postwalk (fn [x]
+                       (if-not (and (map? x) (:log/outcome x))
+                         x
+                         (let [n (:log/extra-sets x)]
+                           (cond-> (dissoc x :log/extra-sets)
+                             n (assoc :log/sets (+ n (get-in x [:log/rx :rx/sets])))
+                             (#{:partial :failed} (:log/outcome x))
+                             (-> (assoc :log/outcome :partial)
+                                 (update :log/sets #(or % 0)))))))
+                     athlete)
+      (update-in [:athlete/cycle :cycle/tracks] update-vals
+                 (fn [t] (if (= :kb/get-up (:track/exercise t))
+                           (assoc t :track/timing (get-in m/exercises [:kb/get-up :exercise/program :program/timing]))
+                           t)))))
 
 (defn load-athlete
   "Stored athlete, or the defaults. Never drops unreadable data silently:
@@ -297,6 +303,10 @@
     :note (let [[id session text] args]
             (update-in state [:athlete :athlete/log] e/set-note session id text))
 
+    ;; no toast: the row shows the pick; tapping it again clears it, ↶ takes it back
+    :effort (let [[id session n] args]
+              (update-in state [:athlete :athlete/log] e/set-effort session id n))
+
     ;; no toast: the stepper shows the new count and is its own reverse
     :adjust (let [[id session delta] args]
               (update-in state [:athlete :athlete/log] e/adjust-sets session id delta))
@@ -480,6 +490,9 @@
     :chart/select (assoc state :chart/week (first args))
     :work/select  (assoc state :work/week (first args))
     :cal/select   (assoc state :cal/selected (first args))
+    ;; a workout card's (i): show or hide how to do the lift
+    :card/help    (update state :help/open (fn [open] (let [open (or open #{}) id (first args)]
+                                                       (if (open id) (disj open id) (conj open id)))))
 
     :reset (if (js/confirm "Delete all history and start over? You can undo this right after.")
              (-> state (assoc :athlete m/athlete) (dissoc :summary) (toast "Everything reset."))
