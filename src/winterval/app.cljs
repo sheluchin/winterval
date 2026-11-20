@@ -536,7 +536,7 @@
             state
             (-> state
                 (assoc :athlete athlete)
-                (dissoc :plan/draft :plan/open :plan/shape :summary :cal/selected :chart/week)
+                (dissoc :plan/draft :plan/open :plan/shape :summary :cal/selected :work/week)
                 (update :errors dissoc :plan)
                 (toast (case kind
                          :same "No changes to save."
@@ -547,8 +547,9 @@
                                  "Plan updated."))))))))
 
     ;; view-only selections: not part of the athlete, so never an undo step
-    :chart/select (assoc state :chart/week (first args))
     :work/select  (assoc state :work/week (first args))
+    :work/metric  (assoc state :work/metric (first args))
+    :work/family  (assoc state :work/family (first args))
     :cal/select   (assoc state :cal/selected (first args))
     ;; a workout card's (i): show or hide how to do the lift
     :card/help    (update state :help/open (fn [open] (let [open (or open #{}) id (first args)]

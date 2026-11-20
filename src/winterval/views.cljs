@@ -247,19 +247,6 @@
 (defn- ex [t] (m/exercises (:track/exercise t)))
 (defn- ex-name [t] (:exercise/name (ex t)))
 
-(defn- ladder-minutes [top] (case top 1 0.5 2 0.75 3 1.25 4 1.75 5 2.5 (* top 0.5)))
-
-(defn est-minutes [{:rx/keys [exercise sets rungs timing]}]
-  (case (:timing/type timing)
-    :emom sets
-    :fixed-rest (let [{:exercise/keys [rate-per-min sided]} (m/exercises exercise)
-                      work (cond (> (count rungs) 1) (ladder-minutes (first rungs))
-                                 rate-per-min (/ (e/total-reps sided {:sets 1 :rungs rungs}) rate-per-min)
-                                 :else 0.5)
-                      rest (/ (:timing/rest-s timing) 60)]
-                  (js/Math.round (- (* sets (+ work rest)) rest)))
-    nil))
-
 (defn- field-error [state k]
   (when-let [msg (get-in state [:errors k])] [:p (sx :error) msg]))
 
@@ -490,7 +477,7 @@
       (when help?
         [:div (sx :help)
          [:p (sx :body) (e/describe sided did)]
-         [:p (sx :muted) "About " (est-minutes did) " min."]])
+         [:p (sx :muted) "About " (js/Math.round (e/rx-minutes m/exercises did (:rx/sets did))) " min."]])
       [:div (sx :quad)
        (corner bell nil [[:actual/open id :bell]])
        (corner pace)
@@ -977,13 +964,32 @@
 (defn- fmt-kg [n]
   (str (.toLocaleString n "en-GB") " kg"))
 
+(defn- plan-families
+  "The current plan's main exercises, in plan order: what Reps can show."
+  [state]
+  (vec (distinct (for [{:lift/keys [exercise]} (e/setup-lifts (e/cycle-setup (cycle* state)))]
+                   (get-in m/exercises [exercise :exercise/family])))))
+
 (defn- work-card
-  "Every plan on one time axis: weekly work done and still planned, where
-  each new plan took over, and today. Tap a week for its numbers."
+  "Every weekly measure in one chart, on one time axis across every plan:
+  weight moved, minutes lifting, or reps of one main exercise; done and
+  still planned, where each new plan took over, and today. One week stays
+  selected across measures; tap a week for its numbers."
   [state]
   (let [today    (today-date state)
         athlete  (:athlete state)
-        weeks    (e/work-weeks m/exercises athlete today)
+        metric   (:work/metric state :kg)
+        fams     (plan-families state)
+        fam      (or (some #{(:work/family state)} fams) (first fams))
+        fam-name (get-in m/family-index [fam :family/name])
+        weeks    (case metric
+                   :kg   (e/work-weeks m/exercises athlete today)
+                   :min  (e/minute-weeks m/exercises athlete today)
+                   :reps (e/rep-weeks m/exercises athlete today fam))
+        fmt      (case metric
+                   :kg   fmt-kg
+                   :min  #(str (.toLocaleString % "en-GB") " min")
+                   :reps #(str (.toLocaleString % "en-GB") " reps"))
         changes  (e/plan-changes m/exercises athlete today)
         this-wk  (e/day->date (e/week-start (e/date->day today)))
         selected (or (:work/week state) this-wk)
@@ -993,18 +999,36 @@
     (when (seq weeks)
       (ui/card {}
         (ui/card-header {}
-          (ui/card-title {} "Work over time")
-          (ui/card-description {} "kg moved per week, every plan"))
+          (ui/card-title {} "Work per week")
+          (ui/card-description {}
+            (case metric
+              :kg   "kg moved per week, every plan"
+              :min  "Minutes lifting per week, estimated from each lift's timing"
+              :reps (str fam-name " reps per week, any variation"))))
         (ui/card-content (sx :stack-sm)
+          [:div (sx :seg {:role "group" :aria-label "Measure"})
+           (for [[k label] [[:kg "Weight"] [:min "Minutes"] [:reps "Reps"]]]
+             [:button (sx [:seg-btn (when (= k metric) :seg-on)]
+                          {:type "button" :replicant/key (name k) :aria-pressed (= k metric)
+                           :on {:click [[:work/metric k]]}})
+              label])]
+          (when (and (= metric :reps) (> (count fams) 1))
+            [:div (sx :pick-row {:role "group" :aria-label "Lift"})
+             (for [f fams]
+               (tap {:key f :on? (= f fam) :label (get-in m/family-index [f :family/name])}
+                    [[:work/family f]]))])
           ;; readout for the selected week: values lead, labels follow
           [:div (sx :stack-xs)
            [:div (sx :strong-sm) "Week of " (ch/fmt-date selected)]
            [:div (sx :muted)
-            [:span (sx :readout) (fmt-kg (or done 0))] " done"
-            (when (pos? (or planned 0)) [:span " · " [:span (sx :readout) (fmt-kg planned)] " planned"])]
+            [:span (sx :readout) (fmt (or done 0))] " done"
+            (when (pos? (or planned 0)) [:span " · " [:span (sx :readout) (fmt planned)] " planned"])]
            (when change
              [:div (sx :muted) "New plan: " (str/join " + " (:lifts change))])]
-          (ch/work-chart weeks changes today selected)
+          (ch/work-chart weeks changes today selected
+                         {:fmt  (if (= metric :kg) ch/fmt-tonnes str)
+                          :aria (str (case metric :kg "kg moved" :min "Minutes" :reps (str fam-name " reps"))
+                                     " per week, done and planned, across every plan")})
           [:div (sx :legend)
            [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-done)]"]})] "Done"]
            [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-planned)]"]})] "Planned"]
@@ -1023,7 +1047,6 @@
      (if (:plan/draft state)
        (plan-editor state)
        (current-plan-card (first (e/plan-timeline m/exercises (:athlete state) today))))
-     (work-card state)
      (plan-history state)
      [:div
       [:h3 (sx :h3) "Sessions"]
@@ -1119,38 +1142,6 @@
         [:div (sx :muted-xs) "Week " (:week s) (when (:projected? s) " · planned")]
         (session-row cyc today s)))))
 
-(defn- chart-lifts
-  "One chart per lift in the current plan, in plan order."
-  [cyc]
-  (for [{:lift/keys [exercise]} (e/setup-lifts (e/cycle-setup cyc))]
-    [exercise (ex-name* exercise)]))
-
-(defn- reps-chart [sched week [ex-id title]]
-  (let [rows (e/weekly-reps m/exercises sched ex-id)
-        {:keys [done planned]} (some #(when (= week (:week %)) %) rows)]
-    [:div (sx :stack-tight {:replicant/key (name ex-id)})
-     [:div (sx :between)
-      [:div (sx :strong-sm) title]
-      ;; readout for the selected week: values lead, labels follow
-      [:div (sx :muted-xs)
-       "Week " week ": " [:span (sx :readout) (or done 0)] " done · "
-       [:span (sx :readout) (or planned 0)] " planned"]]
-     (ch/columns rows week (str title " reps per week: "
-                                (str/join ", " (for [r rows]
-                                                 (str "week " (:week r) " " (:done r) " done "
-                                                      (:planned r) " planned")))))]))
-
-(defn- reps-charts [cyc sched week]
-  (ui/card {}
-    (ui/card-header {}
-      (ui/card-title {} "Reps per week")
-      [:div (sx :legend)
-       [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-done)]"]})] "Done"]
-       [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-planned)]"]})] "Planned"]
-       [:span (sx :muted-xs) "Tap a week for its numbers"]])
-    (ui/card-content (sx :stack)
-      (for [l (chart-lifts cyc)] (reps-chart sched week l)))))
-
 (defn- history [state]
   (let [log (log* state)
         cyc (cycle* state)]
@@ -1209,7 +1200,6 @@
         log      (log* state)
         today    (today-date state)
         sched    (schedule* state)
-        {:keys [week]} (e/progress sched)
         next-s   (first (filter #(not= :done (ch/session-status %)) sched))
         selected (or (:cal/selected state) (:date next-s))]
     [:div (sx :stack)
@@ -1220,7 +1210,7 @@
         (stat-tiles sched log cyc)
         (calendar sched today selected)
         (selected-session cyc today (some #(when (= selected (:date %)) %) sched))
-        (reps-charts cyc sched (or (:chart/week state) week))))
+        (work-card state)))
      (plan-vs-done state)
      (history state)]))
 

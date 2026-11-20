@@ -1,5 +1,5 @@
 (ns winterval.charts
-  "Pure builders for the calendar and the weekly-reps columns: data in,
+  "Pure builders for the calendar and the weekly chart: data in,
   data or hiccup out. Colors are CSS variables (--viz-*) set in css/app.css,
   validated with the dataviz palette script against the dark card surface.
 
@@ -75,7 +75,7 @@
           (os :partial)   :partial
           :else           :done)))
 
-;; --- Weekly reps columns (SVG) -------------------------------------------------
+;; --- Shared chart geometry and ink ----------------------------------------------
 
 (def geom
   "viewBox units; the SVG scales to the card width."
@@ -97,11 +97,6 @@
     (let [mag (loop [m 1] (if (> (* m 10) n) m (recur (* m 10))))]
       (long (some #(when (>= (* % mag) n) (* % mag)) [1 2 5 10])))))
 
-(>defn- y-of [v top-v]
-  [number? pos-int? => number?]
-  (let [{:keys [h top bottom]} geom]
-    (- h bottom (* (- h top bottom) (/ v top-v)))))
-
 (>defn- column-path
   "Rect from y0 down to y1; top corners rounded by r when `cap?`."
   [x w y0 y1 cap?]
@@ -112,49 +107,6 @@
          " H" (- (+ x w) r)
          (when (pos? r) (str " Q" (+ x w) "," y0 " " (+ x w) "," (+ y0 r)))
          " V" y1 " Z")))
-
-(>defn columns
-  "Stacked Done/Planned column per week. `selected` week gets its total over
-  the cap; each column band is a hit target that emits [:chart/select week]."
-  [rows selected label]
-  [[:vector ::ms/week-reps] [:maybe pos-int?] :string => vector?]
-  (let [{:keys [w h left right top bottom bar-max gap]} geom
-        top-v  (nice-max (reduce max 0 (map #(+ (:done %) (:planned %)) rows)))
-        band   (/ (- w left right) (max 1 (count rows)))
-        bar-w  (min bar-max (* band 0.6))
-        base   (- h bottom)]
-    (into
-     [:svg {:viewBox (str "0 0 " w " " h) :class ["w-full" "h-auto" "select-none"]
-            :role "img" :aria-label label}]
-     (concat
-      ;; grid + y ticks: 0, half, top
-      (for [v [0 (/ top-v 2) top-v] :let [y (y-of v top-v)]]
-        [:g {:replicant/key (str "t" v)}
-         [:line {:x1 left :x2 (- w right) :y1 y :y2 y :stroke (ink :grid) :stroke-width 1}]
-         [:text {:x (- left 6) :y (+ y 4) :text-anchor "end" :font-size 11
-                 :fill (ink :label) :class ["tabular-nums"]} (str (long v))]])
-      (for [[i {:keys [week done planned]}] (map-indexed vector rows)
-            :let [cx  (+ left (* band (+ i 0.5)))
-                  x   (- cx (/ bar-w 2))
-                  sel? (= week selected)
-                  yd  (y-of done top-v)
-                  yp  (y-of (+ done planned) top-v)
-                  gap* (if (and (pos? done) (pos? planned)) gap 0)]]
-        [:g {:replicant/key (str "w" week)}
-         (when (pos? done)
-           [:path {:d (column-path x bar-w yd base (zero? planned)) :fill (ink :done)}])
-         (when (pos? planned)
-           [:path {:d (column-path x bar-w yp (- yd gap*) true) :fill (ink :planned)}])
-         (when sel?
-           [:text {:x cx :y (- yp 6) :text-anchor "middle" :font-size 11 :font-weight 600
-                   :fill (ink :strong) :class ["tabular-nums"]} (str (+ done planned))])
-         [:text {:x cx :y (- h 6) :text-anchor "middle" :font-size 11
-                 :font-weight (if sel? 600 400) :fill (ink (if sel? :strong :label))}
-          (str "W" week)]
-         ;; hit target: the whole band, taller than the mark
-         [:rect {:x (- cx (/ band 2)) :y 0 :width band :height h :fill "transparent"
-                 :class ["cursor-pointer"]
-                 :on {:click [[:chart/select week]] :pointerenter [[:chart/select week]]}}]])))))
 
 ;; --- Work over time, across plans (SVG) ----------------------------------------
 ;; One axis: kg moved per calendar week. Done = accent hue, Planned = gray,
@@ -177,9 +129,12 @@
   "Weekly work (kg moved) over every plan: a stacked Done/Planned column per
   week, month initials under the first week of each month, a dashed rule
   where a new plan took over, and today's week marked. Each week band is a
-  hit target that emits [:work/select start]."
-  [weeks changes today selected]
-  [[:vector ::ms/work-week] [:vector ::ms/plan-switch] ::ms/date [:maybe ::ms/date] => vector?]
+  hit target that emits [:work/select start]. One chart for every weekly
+  measure: `opts` gives the axis's number format (:fmt) and the image's
+  description (:aria)."
+  [weeks changes today selected {:keys [fmt aria]}]
+  [[:vector ::ms/work-week] [:vector ::ms/plan-switch] ::ms/date [:maybe ::ms/date]
+   [:map [:fmt fn?] [:aria :string]] => vector?]
   (let [{:keys [w h left right top bottom]} work-geom
         n      (max 1 (count weeks))
         top-v  (nice-max (reduce max 0 (map #(+ (:done %) (:planned %)) weeks)))
@@ -204,13 +159,13 @@
                             :fill stroke} label]]))]
     (into
      [:svg {:viewBox (str "0 0 " w " " h) :class ["w-full" "h-auto" "select-none"]
-            :role "img" :aria-label "Work per week in kg, done and planned, across every plan"}]
+            :role "img" :aria-label aria}]
      (concat
       (for [v [0 (/ top-v 2) top-v] :let [yv (y v)]]
         [:g {:replicant/key (str "t" v)}
          [:line {:x1 left :x2 (- w right) :y1 yv :y2 yv :stroke (ink :grid) :stroke-width 1}]
          [:text {:x (- left 5) :y (+ yv 4) :text-anchor "end" :font-size 11
-                 :fill (ink :label) :class ["tabular-nums"]} (fmt-tonnes (long v))]])
+                 :fill (ink :label) :class ["tabular-nums"]} (fmt (long v))]])
       (for [[i {:keys [start done planned]}] (map-indexed vector weeks)
             :let [x    (+ (x-of i) (/ (- band bar-w) 2))
                   sel? (= start selected)

@@ -396,25 +396,6 @@
      :weeks  (or (:week (peek sched)) 0)
      :finish (:date (peek sched))}))
 
-(>defn weekly-reps
-  "Reps per week for exercise `ex-id`: :done counts the sets logged on every
-  logged slot; :planned counts slots not yet logged."
-  [exercises sched ex-id]
-  [::ms/exercises ::ms/schedule :keyword => [:vector ::ms/week-reps]]
-  (let [s (get-in exercises [ex-id :exercise/sided])]
-    (->> sched
-         (group-by :week)
-         (sort-by key)
-         (mapv (fn [[w rows]]
-                 (let [slots (filter #(= ex-id (:rx/exercise (:rx %))) (mapcat :slots rows))
-                       reps  (fn [logged?]
-                               (reduce + (for [{:keys [rx outcome] :as sl} slots
-                                               :when (= logged? (some? outcome))
-                                               :let  [n (:sets sl (:rx/sets rx))]
-                                               :when (pos? n)]
-                                           (total-reps s (assoc (rx-shape rx) :sets n)))))]
-                   {:week w :done (reps true) :planned (reps false)}))))))
-
 (>defn sets-done
   "Sets logged for an entry: the prescription's unless adjusted."
   [entry]
@@ -794,27 +775,78 @@
                    (assoc (rx-shape rx) :sets sets)))
     0))
 
-(>defn work-weeks
-  "Work (kg moved) per calendar week, Monday first, over every plan: :done
-  from the sets logged in each plan, :planned from the current plan's
-  sessions not logged yet. Empty weeks in between are kept, so gaps show."
-  [exercises athlete today]
-  [::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
-  (let [add     (fn [m date kg] (update m (week-start (date->day date)) (fnil + 0) kg))
+(>defn- ladder-minutes
+  "About how long one ladder with `top` as its top rung takes, in minutes."
+  [top]
+  [pos-int? => number?]
+  (case top 1 0.5 2 0.75 3 1.25 4 1.75 5 2.5 (* top 0.5)))
+
+(>defn rx-minutes
+  "About how long `sets` sets of a prescription take, in minutes: a minute
+  a set on the minute; with rest, each set's work (from the exercise's
+  pace, or a ladder's length) plus the rest between sets."
+  [exercises rx sets]
+  [::ms/exercises ::ms/rx nat-int? => number?]
+  (let [{:rx/keys [exercise rungs timing]} rx
+        {:exercise/keys [rate-per-min sided]} (exercises exercise)]
+    (if (zero? sets)
+      0
+      (case (:timing/type timing)
+        :fixed-rest (let [work (cond (> (count rungs) 1) (ladder-minutes (first rungs))
+                                     rate-per-min        (/ (total-reps sided {:sets 1 :rungs rungs}) rate-per-min)
+                                     :else               0.5)
+                          rest (/ (:timing/rest-s timing) 60)]
+                      (- (* sets (+ work rest)) rest))
+        (:emom :continuous) sets))))
+
+(>defn- weekly
+  "Per calendar week, Monday first, over every plan: :done sums `f` of
+  what each logged lift was actually done as and its sets done; :planned
+  sums it over the current plan's lifts not logged yet. Empty weeks in
+  between are kept, so gaps show. `f` takes a prescription and sets."
+  [f exercises athlete today]
+  [fn? ::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
+  (let [add     (fn [m date v] (update m (week-start (date->day date)) (fnil + 0) v))
         logs    (concat (mapcat :log (:athlete/history athlete)) (:athlete/log athlete))
-        done    (reduce (fn [m e] (add m (:log/date e) (rx-work exercises (actual-rx e) (sets-done e))))
-                        {} logs)
+        done    (reduce (fn [m e] (add m (:log/date e) (f (actual-rx e) (sets-done e)))) {} logs)
         sched   (schedule (:athlete/cycle athlete) exercises (:athlete/log athlete) today)
         planned (reduce (fn [m {:keys [date slots]}]
                           (reduce (fn [m {:keys [rx outcome]}]
-                                    (if outcome m (add m date (rx-work exercises rx (:rx/sets rx)))))
+                                    (if outcome m (add m date (f rx (:rx/sets rx)))))
                                   m slots))
                         {} sched)
         ks      (concat (keys done) (keys planned))]
     (if (empty? ks)
       []
       (vec (for [d (range (apply min ks) (inc (apply max ks)) 7)]
-             {:start (day->date d) :done (done d 0) :planned (planned d 0)})))))
+             {:start (day->date d) :done (Math/round (double (done d 0)))
+              :planned (Math/round (double (planned d 0)))})))))
+
+(>defn work-weeks
+  "Work (kg moved) per calendar week over every plan, done and planned."
+  [exercises athlete today]
+  [::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
+  (weekly (partial rx-work exercises) exercises athlete today))
+
+(>defn rep-weeks
+  "Reps per calendar week of one main exercise (`family`), whichever of its
+  variations was done, over every plan: done and planned. One-arm lifts
+  count both sides."
+  [exercises athlete today family]
+  [::ms/exercises ::ms/athlete ::ms/date :keyword => [:vector ::ms/work-week]]
+  (weekly (fn [rx sets]
+            (let [{f :exercise/family s :exercise/sided} (exercises (:rx/exercise rx))]
+              (if (and (= family f) (pos? sets))
+                (total-reps s (assoc (rx-shape rx) :sets sets))
+                0)))
+          exercises athlete today))
+
+(>defn minute-weeks
+  "About how many minutes of lifting per calendar week, over every plan,
+  done and planned: the same weeks as work-weeks."
+  [exercises athlete today]
+  [::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
+  (weekly (partial rx-minutes exercises) exercises athlete today))
 
 (>defn plan-vs-done
   "For each lift of the plan, in the order of its week: the sessions logged,

@@ -66,26 +66,6 @@
 (defn- nodes [hiccup tag]
   (filter #(and (vector? %) (= tag (first %))) (tree-seq coll? seq hiccup)))
 
-(specification {:covers {`winterval.charts/columns "242fe3,6f7ce6"
-                         `winterval.charts/y-of "6c8050,310fde"
-                         `winterval.charts/column-path "726384,310fde"}} "columns"
-  (let [rows [{:week 1 :done 20 :planned 40} {:week 2 :done 0 :planned 90}]
-        svg  (sut/columns rows 1 "label")
-        txt  (set (map last (nodes svg :text)))]
-    (assertions
-      "is an accessible image with the given label"
-      (select-keys (second svg) [:role :aria-label]) => {:role "img" :aria-label "label"}
-      "draws a Done and a Planned segment where both exist, one where only one does"
-      (count (nodes svg :path)) => 3
-      "labels only the selected week's total"
-      [(contains? txt "60") (contains? txt "90")] => [true false]
-      "ticks the axis at 0, half and the rounded top"
-      (every? txt ["0" "50" "100"]) => true
-      "gives every week a hit target that selects it"
-      (map #(get-in (second %) [:on :click]) (nodes svg :rect)) => [[[:chart/select 1]] [[:chart/select 2]]]
-      "rounds only the top segment: Done under Planned stays square, Planned gets the cap"
-      (map #(boolean (re-find #"Q" (:d (second %)))) (nodes svg :path)) => [false true true])))
-
 (specification {:covers {`winterval.charts/fmt-tonnes "9ad676"}} "fmt-tonnes"
   (assertions
     "shows kg under a tonne as they are"
@@ -95,17 +75,24 @@
     "shows whole tonnes from 10"
     (sut/fmt-tonnes 12400) => "12t"))
 
-(specification {:covers {`winterval.charts/work-chart "f3bfcf,2087e5"}} "work-chart"
+(specification {:covers {`winterval.charts/work-chart "f51e3e,d8c6e9"
+                         `winterval.charts/column-path "726384,310fde"}} "work-chart"
   (let [weeks   [{:start "2026-11-16" :done 1000 :planned 0}
                  {:start "2026-11-23" :done 500 :planned 500}
                  {:start "2026-11-30" :done 0 :planned 2000}]
         changes [{:date "2026-11-20" :lifts ["Snatch" "Goblet squat"]}]
-        svg     (sut/work-chart weeks changes "2026-11-24" "2026-11-23")
+        kg      {:fmt sut/fmt-tonnes :aria "kg per week"}
+        svg     (sut/work-chart weeks changes "2026-11-24" "2026-11-23" kg)
         txt     (map last (nodes svg :text))
         lines   (nodes svg :line)]
     (assertions
-      "is an accessible image"
-      (:role (second svg)) => "img"
+      "is an accessible image, described as asked"
+      (select-keys (second svg) [:role :aria-label]) => {:role "img" :aria-label "kg per week"}
+      "formats the axis as asked: minutes or reps as plain numbers"
+      (every? (set (map last (nodes (sut/work-chart weeks changes "2026-11-24" nil {:fmt str :aria "min"}) :text)))
+              ["0" "1000" "2000"]) => true
+      "rounds only the top segment: Done under Planned stays square"
+      (map #(boolean (re-find #"Q" (:d (second %)))) (nodes svg :path)) => [true false true true]
       "draws Done and Planned segments where they exist"
       (count (nodes svg :path)) => 4
       "ticks the axis at 0, half and the rounded top, in tonnes"
@@ -123,4 +110,4 @@
       (keep #(get-in (second %) [:on :click]) (nodes svg :rect))
       => [[[:work/select "2026-11-16"]] [[:work/select "2026-11-23"]] [[:work/select "2026-11-30"]]]
       "leaves out marks for dates outside the chart"
-      (count (nodes (sut/work-chart weeks [{:date "2027-03-01" :lifts []}] "2027-03-01" nil) :line)) => 3)))
+      (count (nodes (sut/work-chart weeks [{:date "2027-03-01" :lifts []}] "2027-03-01" nil kg) :line)) => 3)))
