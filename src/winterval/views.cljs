@@ -57,6 +57,10 @@
    ;; Today's workout card: a band, then four fixed corners (bell, pace,
    ;; sets, reps), so each number is always in the same place
    :quad-card   {:class ["overflow-hidden"]}
+   ;; the running lift over everything, tab bar (z-20) included, under
+   ;; toasts (z-30): no scrolling, panning or zooming; taps still work
+   :focus       {:class ["fixed" "inset-0" "z-[25]" "grid" "content-center" "gap-2" "overflow-hidden"
+                         "overscroll-none" "touch-none" "bg-background" "p-4"]}
    :band        {:class ["flex" "items-center" "justify-between" "gap-2" "border-b" "py-1.5" "pr-1.5" "pl-4"]}
    :band-name   {:class ["text-xl" "font-semibold" "leading-tight"]}
    :info-icon   {:class ["grid" "size-6" "place-items-center" "rounded-full" "border-2" "border-current"
@@ -603,7 +607,14 @@
                ". Training today instead? Go ahead: later sessions move up."]
               :else
               [:p (sx :muted) (weekday-name (e/weekday (e/date->day (today-date state))))]))]
-         (for [s slots] (slot-card state session s))]))))
+         (for [s slots] (slot-card state session s))
+         ;; while a lift's timer runs, its card fills the screen and nothing
+         ;; scrolls, so a stray touch on a phone put down can't move it away
+         (when-let [s (some #(when (= (get-in state [:timer :track]) (:track/id (:track %))) %) slots)]
+           [:div (sx :focus {:role "dialog" :aria-modal "true"
+                             :aria-label (str (ex-name (:track s)) " timer")})
+            [:p (sx :muted) "Week " week " · Day " (:day/label day)]
+            (slot-card state session s)])]))))
 
 ;; --- Plan --------------------------------------------------------------------
 

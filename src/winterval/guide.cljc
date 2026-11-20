@@ -54,7 +54,7 @@
     :tab   :today
     :title (tab-label :today)
     :items ["Work through the cards top to bottom. Each card has four corners that never move: bell top left, pace or rest top right, sets bottom left, reps bottom right. Tap (i) for how to do the lift and about how long it takes."
-            "While the timer runs, the top right corner counts down and the bottom left shows the set you're on."
+            "While the timer runs, its card fills the screen and nothing scrolls, so a stray touch can't move it. The top right corner counts down, the bottom left shows your set. Stop timer or Done closes it."
             "The plan is a guide. Tap the lift's name to do another variation today, or the Bell corner for another bell, before or after logging. A dot and the struck-through plan value show what changed."
             "A different variation or bell today doesn't change your progression: that follows the plan and the sets you did. To keep the change, tap Use this in the plan from now on; your progress is kept."
             "Start timer runs the sets for you: a set at the top of each minute, or your rest between ladders. It counts down 5 seconds with low ticks, then beeps: go."

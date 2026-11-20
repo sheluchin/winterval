@@ -675,8 +675,14 @@
     (some-> (js/document.querySelector "meta[name=theme-color]")
             (.setAttribute "content" (if dark? "#14161a" "#ffffff")))))
 
+(defn- lock-scroll!
+  "While a timer runs the page under its full-screen card mustn't scroll."
+  [state]
+  (.toggle (.-classList js/document.documentElement) "overflow-hidden" (boolean (:timer state))))
+
 (defn render! [state]
   (apply-theme! state)
+  (lock-scroll! state)
   (r/render el (v/app state)))
 
 (defn ^:dev/after-load reload! [] (render! @!state))
