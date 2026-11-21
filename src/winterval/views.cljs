@@ -85,7 +85,6 @@
    :corner-tap  {:class ["text-left" "hover:bg-muted" "focus-visible:bg-muted"]}
    :name-tap    {:class ["min-h-11" "text-left"]}
    :diff-dot    {:class ["ml-1.5" "mr-1" "inline-block" "size-2" "rounded-full" "bg-pick" "align-middle"]}
-   :diff-grid   {:class ["grid" "grid-cols-[5.5rem_minmax(0,1fr)]" "items-baseline" "gap-x-2" "gap-y-0.5"]}
    :pick-row    {:class ["grid" "grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))]" "gap-1"]}
    :plan-line   {:class ["flex" "items-center" "justify-between" "gap-2" "text-base"]}
    :plan-label  {:class ["flex" "items-center" "gap-2" "text-muted-foreground"]}
@@ -147,6 +146,7 @@
    :legend-key  {:class ["inline-flex" "size-6" "items-center" "justify-center" "rounded" "text-xs"]}
    :legend-swatch {:class ["inline-block" "size-3" "rounded-sm"]}
    :legend-rule {:class ["inline-block" "h-3.5" "w-0" "border-l-2"]}
+   :legend-line {:class ["inline-block" "w-3.5" "h-0" "border-t-2" "border-[var(--viz-strong)]"]}
    :readout     {:class ["font-semibold" "text-foreground" "tabular-nums"]}
    ;; --- plan editor: week strip, day cards, weekday chips, tap pickers
    :strip       {:class ["grid" "grid-cols-7" "gap-1" "text-center"]}
@@ -987,7 +987,7 @@
         changes  (e/plan-changes m/exercises athlete today)
         this-wk  (e/day->date (e/week-start (e/date->day today)))
         selected (or (:work/week state) this-wk)
-        {:keys [done planned]} (some #(when (= selected (:start %)) %) weeks)
+        {:keys [done planned asked]} (some #(when (= selected (:start %)) %) weeks)
         change   (some #(when (= selected (e/day->date (e/week-start (e/date->day (:date %))))) %)
                        changes)]
     (when (seq weeks)
@@ -1016,7 +1016,8 @@
            [:div (sx :strong-sm) "Week of " (ch/fmt-date selected)]
            [:div (sx :muted)
             [:span (sx :readout) (fmt (or done 0))] " done"
-            (when (pos? (or planned 0)) [:span " · " [:span (sx :readout) (fmt planned)] " planned"])]
+            (when (pos? (or asked 0)) [:span " of " [:span (sx :readout) (fmt asked)] " planned"])
+            (when (pos? (or planned 0)) [:span " · " (fmt planned) " still to do"])]
            (when change
              [:div (sx :muted) "New plan: " (str/join " + " (:lifts change))])]
           (ch/work-chart weeks changes today selected
@@ -1025,7 +1026,8 @@
                                      " per week, done and planned, across every plan")})
           [:div (sx :legend)
            [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-done)]"]})] "Done"]
-           [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-planned)]"]})] "Planned"]
+           [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-planned)]"]})] "Still to do"]
+           [:span (sx :inline) [:span (sx :legend-line)] "Plan"]
            [:span (sx :inline) [:span (sx :legend-rule {:class ["border-dashed" "border-foreground"]})] "New plan"]
            [:span (sx :inline) [:span (sx :legend-rule {:class ["border-ring"]})] "Today"]])))))
 
@@ -1209,58 +1211,65 @@
         [:div (sx :muted-xs) "Week " (:week s) (when (:projected? s) " · planned")]
         (session-row cyc today s)))))
 
-(defn- history [state]
-  (let [log (log* state)
-        cyc (cycle* state)]
-    [:div (sx :stack-sm)
-     [:div (sx :between)
-      [:h3 (sx :h3) "History"]
-      (when (seq log)
-        (ui/button {:variant :outline :size :sm :on {:click [[:remove-last]]}} "Remove last entry"))]
-     (if (empty? log)
-       [:p (sx :muted) "Nothing logged yet. Lifts appear here after you tap Done."]
-       (ui/card {:density :flush}
-         (for [[i {:log/keys [date session track rx outcome sets note effort actual]}] (reverse (map-indexed vector log))
-               :let [t (e/track cyc track) did (did-rx rx actual)]]
-           [:div (sx :log-row {:replicant/key (str "l" i)})
-            [:div (sx [:stack-xs :grow])
-             [:div (sx :strong-sm) (:exercise/name (m/exercises (:rx/exercise did))) " · " (e/fmt-rx did)
-              (when sets (str " · " (sets-label sets)))]
-             [:div (sx :muted-xs) date " · session " (inc session) " · " (name (:track/role t))]
-             (plan-line rx actual)
-             (note-line note effort)]
-            (outcome-badge outcome)])))]))
+(defn- log-row
+  "One logged lift of an earlier plan, as done; the plan's word when it differed."
+  [cyc i {:log/keys [date session track rx outcome sets note effort actual]}]
+  (let [t (e/track cyc track) did (did-rx rx actual)]
+    [:div (sx :log-row {:replicant/key (str "l" date "-" i)})
+     [:div (sx [:stack-xs :grow])
+      [:div (sx :strong-sm) (:exercise/name (m/exercises (:rx/exercise did))) " · " (e/fmt-rx did)
+       (when sets (str " · " (sets-label sets)))]
+      [:div (sx :muted-xs) (ch/fmt-date date) " · session " (inc session)
+       (when t (str " · " (name (:track/role t)))) " · earlier plan"]
+      (plan-line rx actual)
+      (note-line note effort)]
+     (outcome-badge outcome)]))
 
-(defn- plan-vs-done
-  "Each lift of the current plan: work the logged sessions planned against
-  work done, how many were done differently, and the last one both ways."
+(defn- week-card
+  "The week picked on the chart, lift by lift: this plan's sessions in it as
+  done or still planned, and lifts an earlier plan logged that week. This is
+  where the history is read: one week at a time, from the chart."
   [state]
-  (let [cyc  (cycle* state)
-        rows (filter #(pos? (:sessions %)) (e/plan-vs-done m/exercises cyc (log* state)))]
-    (when (seq rows)
-      (ui/card {}
-        (ui/card-header {}
-          (ui/card-title {} "Plan vs done")
-          (ui/card-description {} "Work in kg moved over the sessions logged in this plan."))
-        (ui/card-content (sx :stack-sm)
-          (for [{:keys [track sessions changed planned-kg done-kg last last-plan]} rows
-                :let [t (e/track cyc track)]]
-            [:div (sx :stack-xs {:replicant/key (str track)})
-             [:div (sx :between)
-              [:span (sx [:inline :strong-sm]) (ex-name t) (role-badge (:track/role t))]
-              [:span (sx :muted-xs) sessions (if (= 1 sessions) " session" " sessions")
-               (when (pos? changed) (str " · " changed " changed"))]]
-             [:div (sx :diff-grid)
-              [:span (sx :muted-xs) "Planned"] [:span (sx :num) (fmt-kg planned-kg)]
-              [:span (sx :muted-xs) "Done"]
-              [:span (sx :num) (fmt-kg done-kg)
-               (when (not= planned-kg done-kg)
-                 [:span (sx :muted-xs) (if (> done-kg planned-kg) " ▲ " " ▼ ")
-                  (fmt-kg (js/Math.abs (- done-kg planned-kg)))])]
-              (when (not= last last-plan)
-                (list [:span (sx :muted-xs) "Last time"]
-                      [:span (sx :muted-xs) (:exercise/name (m/exercises (:rx/exercise last))) " " (e/fmt-rx last)
-                       " · plan " (:exercise/name (m/exercises (:rx/exercise last-plan))) " " (e/fmt-rx last-plan)]))]]))))))
+  (let [today  (today-date state)
+        start  (or (:work/week state) (e/day->date (e/week-start (e/date->day today))))
+        d0     (e/date->day start)
+        in?    #(<= d0 (e/date->day %) (+ d0 6))
+        cyc    (cycle* state)
+        sesh   (filter #(in? (:date %)) (schedule* state))
+        older  (for [{:keys [cycle log]} (:athlete/history (:athlete state))
+                     [i en] (map-indexed vector log) :when (in? (:log/date en))]
+                 [cycle i en])
+        log    (log* state)]
+    (ui/card {}
+      (ui/card-header {}
+        (ui/card-title {} "Lifts")
+        (ui/card-description {} "Week of " (ch/fmt-date start) " · tap the chart for another week"))
+      (ui/card-content (sx :stack-sm)
+        (if (and (empty? sesh) (empty? older))
+          [:p (sx :muted) "No lifts this week."]
+          (list (for [[c i en] older] (log-row c i en))
+                (for [s sesh] (session-row cyc today s))))
+        (when (seq log)
+          [:div {:replicant/key "remove"}
+           (ui/button {:variant :outline :size :sm :on {:click [[:remove-last]]}} "Remove last entry")])))))
+
+(defn- results-tiles
+  "This plan so far, in three numbers: work done against what the logged
+  sessions asked, mean effort, and lifts done another way than planned."
+  [state]
+  (let [log  (log* state)
+        rows (e/plan-vs-done m/exercises (cycle* state) log)
+        asked (reduce + (map :planned-kg rows))
+        done  (reduce + (map :done-kg rows))
+        changed (reduce + (map :changed rows))
+        rated (count (keep :log/effort log))]
+    (when (seq log)
+      [:div (sx :tiles)
+       (stat-tile "Done vs plan" (if (pos? asked) (str (js/Math.round (* 100 (/ done asked))) "%") "—")
+                  (str (fmt-kg done) " of " (fmt-kg asked)))
+       (stat-tile "Effort" (or (some-> (e/effort-avg log) str) "—")
+                  (if (pos? rated) (str "mean of " rated " rated") "Rate lifts on Today"))
+       (stat-tile "Changed" (str changed) (if (= 1 changed) "lift off-plan" "lifts off-plan"))])))
 
 (defn progress-view [state]
   (let [cyc      (cycle* state)
@@ -1273,16 +1282,15 @@
      [:h2 (sx :h2) "Progress"]
      (section-bar state :log)
      (case (section state :log)
-       :overview (if (empty? sched)
+       :calendar (if (empty? sched)
                    [:p (sx :muted) "This cycle is finished. See Today to move up a bell."]
                    (list
                     (stat-tiles sched log cyc)
                     (calendar sched today selected (:cal/month state))
                     (selected-session cyc today (some #(when (= selected (:date %)) %) sched))))
-       :charts   (or (work-card state) [:p (sx :muted) "Nothing to chart yet."])
-       :diff     (or (plan-vs-done state)
-                     [:p (sx :muted) "Log a lift to compare it with the plan."])
-       :history  (history state))]))
+       :results  (or (when-let [card (work-card state)]
+                       (list card (results-tiles state) (week-card state)))
+                     [:p (sx :muted) "Nothing to show yet. Plan your lifts, then log one."]))]))
 
 ;; --- Settings ----------------------------------------------------------------
 

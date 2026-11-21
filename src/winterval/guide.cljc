@@ -98,15 +98,15 @@
     :tab   :log
     :title (tab-label :log)
     :items [(section-line :log)
-            "Overview: the tiles show the week you're in, sessions done, and the projected finish date, with how many days it has slipped."
+            "Calendar: the tiles show the week you're in, sessions done, and the projected finish date, with how many days it has slipped."
             (str "The calendar marks each training day: " (cal-term :done) ", " (cal-term :partial)
                  " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
                  " for what's ahead. Today has an amber ring. Tap a day to see its lifts.")
             "The calendar shows one month at a time, opening on the selected day's; ‹ and › step to the plan's other months."
-            "Work per week puts every plan on one chart, week by week: Weight (kg moved), Minutes (estimated from each lift's timing) or Reps of one lift, any variation."
-            "On it, blue is done and grey still planned; a dashed line marks each new plan, the amber line today. Tap a week for its numbers; it stays picked when you switch."
-            "Plan vs done compares each lift's planned work with the work you did, in kg moved, and shows the last session both ways when they differ."
-            "History lists every logged lift, newest first, as you did it; a dot and \"plan\" show what the plan said when it was different."]}
+            "Results: Work per week puts every plan on one chart: Weight (kg moved), Minutes (estimated from each lift's timing) or Reps of one lift, any variation."
+            "Blue is done, grey still to do, and the light step line is what the plan asked, so a gap between bar and line is plan vs done. A dashed line marks each new plan, the amber line today."
+            "Under it: done vs plan in kg for this plan so far, your mean effort rating, and how many lifts you did another way than planned."
+            "Tap a week on the chart to see its lifts below, as done; a dot and \"plan\" show what the plan said when it was different. The week stays picked when you switch measure."]}
    {:id    :settings
     :tab   :settings
     :title (tab-label :settings)

@@ -75,7 +75,7 @@
     "shows whole tonnes from 10"
     (sut/fmt-tonnes 12400) => "12t"))
 
-(specification {:covers {`winterval.charts/work-chart "effd02,d8c6e9"
+(specification {:covers {`winterval.charts/work-chart "9fee4b,d8c6e9"
                          `winterval.charts/column-path "726384,310fde"}} "work-chart"
   (let [weeks   [{:start "2026-11-16" :done 1000 :planned 0}
                  {:start "2026-11-23" :done 500 :planned 500}
@@ -96,6 +96,16 @@
                                  {:fmt str :aria "a" :select #(when (= % "2026-11-23") [[:plan/week 2]])})
             ons  (map #(:on (second %)) (filter #(= "transparent" (:fill (second %))) (nodes svg2 :rect)))]
         (filter some? ons)) => [{:click [[:plan/week 2]]}]
+      "draws the plan as a step line, level across each week at what it asked, only when weeks carry it"
+      (let [plan  (fn [asks] (some (fn [p] (when (= "plan" (:replicant/key (second p))) (:d (second p))))
+                                   (nodes (sut/work-chart (mapv #(assoc %1 :asked %2) weeks asks) changes
+                                                          "2026-11-24" nil {:fmt str :aria "a"})
+                                          :path)))
+            ys    (fn [d] (map second (re-seq #",([\d.]+)" d)))
+            flat  (plan [1000 1000 1000])]
+        [(re-find #"^M32," flat) (re-find #"L314,[\d.]+$" flat) (count (set (ys flat)))
+         (count (set (ys (plan [1000 0 2000])))) (some #(= "plan" (:replicant/key (second %))) (nodes svg :path))])
+      => ["M32," "L314,95" 1 3 nil]
       "rounds only the top segment: Done under Planned stays square"
       (map #(boolean (re-find #"Q" (:d (second %)))) (nodes svg :path)) => [true false true true]
       "draws Done and Planned segments where they exist"

@@ -803,12 +803,15 @@
   "Per calendar week, Monday first, over every plan: :done sums `f` of
   what each logged lift was actually done as and its sets done; :planned
   sums it over the current plan's lifts not logged yet. Empty weeks in
-  between are kept, so gaps show. `f` takes a prescription and sets."
+  between are kept, so gaps show. :asked is what the plan asked for that
+  week: the logged lifts as prescribed, plus :planned. `f` takes a
+  prescription and sets."
   [f exercises athlete today]
   [fn? ::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
   (let [add     (fn [m date v] (update m (week-start (date->day date)) (fnil + 0) v))
         logs    (concat (mapcat :log (:athlete/history athlete)) (:athlete/log athlete))
         done    (reduce (fn [m e] (add m (:log/date e) (f (actual-rx e) (sets-done e)))) {} logs)
+        asked   (reduce (fn [m e] (add m (:log/date e) (f (:log/rx e) (:rx/sets (:log/rx e))))) {} logs)
         sched   (schedule (:athlete/cycle athlete) exercises (:athlete/log athlete) today)
         planned (reduce (fn [m {:keys [date slots]}]
                           (reduce (fn [m {:keys [rx outcome]}]
@@ -819,8 +822,17 @@
     (if (empty? ks)
       []
       (vec (for [d (range (apply min ks) (inc (apply max ks)) 7)]
-             {:start (day->date d) :done (Math/round (double (done d 0)))
-              :planned (Math/round (double (planned d 0)))})))))
+             {:start   (day->date d) :done (Math/round (double (done d 0)))
+              :planned (Math/round (double (planned d 0)))
+              :asked   (Math/round (double (+ (asked d 0) (planned d 0))))})))))
+
+(>defn effort-avg
+  "The mean effort rating of the logged lifts that have one, to one
+  decimal; nil when none do."
+  [log]
+  [::ms/log => [:maybe number?]]
+  (let [es (keep :log/effort log)]
+    (when (seq es) (/ (Math/round (* 10.0 (/ (reduce + es) (count es)))) 10.0))))
 
 (>defn work-weeks
   "Work (kg moved) per calendar week over every plan, done and planned."

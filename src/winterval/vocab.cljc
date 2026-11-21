@@ -33,7 +33,7 @@
   "Tabs whose page is split into sections, shown one at a time under the
   page title: [key label] in order, the first shown by default."
   {:plan [[:plan "Plan"] [:sessions "Sessions"] [:past "Past plans"]]
-   :log  [[:overview "Overview"] [:charts "Charts"] [:diff "Plan/done"] [:history "History"]]})
+   :log  [[:calendar "Calendar"] [:results "Results"]]})
 
 (def screens
   "Every screen ?tab= can open: the tabs plus the guide."

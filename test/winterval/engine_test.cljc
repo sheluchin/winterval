@@ -983,19 +983,22 @@
     (map #(sut/day->date (sut/week-start (sut/date->day %))) ["2026-11-16" "2026-11-19" "2026-11-22"])
     => ["2026-11-16" "2026-11-16" "2026-11-16"]))
 
-(specification {:covers {`winterval.engine/work-weeks "f05c24,c0f3ca"
+(specification {:covers {`winterval.engine/work-weeks "f05c24,f6b780"
                          `winterval.engine/rx-work    "8dc074,7e84de"}} "work-weeks"
   (let [wks (sut/work-weeks ex a2 "2026-11-23")]
     (assertions
       "counts kg moved by the sets done: swing 24 kg × 20 + clean & press 16 kg × 36"
-      (first wks) => {:start "2026-11-16" :done 1056 :planned 0}
+      (first wks) => {:start "2026-11-16" :done 1056 :planned 0 :asked 1056}
       "adds every plan's log into the same weeks: the old plan's week, then the new one's"
       (mapv :done (take 3 wks)) => [1056 900 0]
       "counts only the current plan's unlogged sessions as planned: Day B Tue 24, Day A Sat 28"
-      (second wks) => {:start "2026-11-23" :done 900 :planned 2120}
+      (second wks) => {:start "2026-11-23" :done 900 :planned 2120 :asked 3020}
       "keeps empty weeks, so a break shows as a gap: the missed Day B and the next Day A plan into Tue 1 Dec's week"
       (mapv (juxt :start :done :planned) (take 3 (sut/work-weeks ex a1 "2026-12-01")))
       => [["2026-11-16" 1056 0] ["2026-11-23" 0 0] ["2026-11-30" 0 2416]]
+      "asks what the plan prescribed, whatever was done: one set fewer leaves the plan's figure"
+      ((juxt :done :asked) (first (sut/work-weeks ex (update a1 :athlete/log sut/adjust-sets 0 :swing-heavy -1) "2026-11-16")))
+      => [816 1984]
       "counts the sets actually logged: one set fewer is less work"
       (< (:done (first (sut/work-weeks ex (update a1 :athlete/log sut/adjust-sets 0 :swing-heavy -1) "2026-11-16")))
          1056) => true
@@ -1005,14 +1008,24 @@
       "a fresh athlete has only planned work"
       (:done (first (sut/work-weeks ex model/athlete "2026-11-14"))) => 0)))
 
-(specification {:covers {`winterval.engine/rep-weeks "2899a2,a348a2"}} "rep-weeks"
+(specification {:covers {`winterval.engine/effort-avg "2b435a"}} "effort-avg"
+  (let [l (:athlete/log a1)]
+    (assertions
+      "is nil when no lift is rated"
+      (sut/effort-avg l) => nil
+      "averages only the rated lifts"
+      (sut/effort-avg (sut/set-effort l 0 :swing-heavy 6)) => 6.0
+      "keeps one decimal"
+      (sut/effort-avg (-> l (sut/set-effort 0 :swing-heavy 6) (sut/set-effort 0 :cp-light 7))) => 6.5)))
+
+(specification {:covers {`winterval.engine/rep-weeks "2899a2,454f2b"}} "rep-weeks"
   (let [wk1 (fn [a fam] (first (sut/rep-weeks ex a "2026-11-16" fam)))
         l0  (:athlete/log a1)]
     (assertions
       "counts the reps logged this week as done, the rest of the week's as planned"
-      (wk1 a1 :swing) => {:start "2026-11-16" :done 20 :planned 40}
+      (wk1 a1 :swing) => {:start "2026-11-16" :done 20 :planned 40 :asked 60}
       "counts one-arm lifts on both sides, and only the asked main exercise"
-      (wk1 a1 :press) => {:start "2026-11-16" :done 36 :planned 12}
+      (wk1 a1 :press) => {:start "2026-11-16" :done 36 :planned 12 :asked 48}
       "counts the sets actually done"
       (:done (wk1 (assoc a1 :athlete/log (sut/adjust-sets l0 0 :swing-heavy -1)) :swing)) => 10
       "counts another variation of the same exercise, done on the day"
@@ -1021,7 +1034,7 @@
       (mapv :start (sut/rep-weeks ex a2 "2026-11-23" :swing)) => (mapv :start (sut/work-weeks ex a2 "2026-11-23")))))
 
 (specification {:covers {`winterval.engine/rx-minutes "9b3600,6ab844" `winterval.engine/ladder-minutes "cb4b2b"
-                         `winterval.engine/minute-weeks "f0d1a9,ecf9d4" `winterval.engine/weekly "b468f5,cdfe0d"}} "minutes"
+                         `winterval.engine/minute-weeks "f0d1a9,7c6485" `winterval.engine/weekly "e582ca,cdfe0d"}} "minutes"
   (assertions
     "a set a minute on the minute"
     (sut/rx-minutes ex (rx 24 4 [10] model/emom) 4) => 4
@@ -1034,7 +1047,7 @@
     "no sets take no time"
     (sut/rx-minutes ex (rx 16 3 [3 2 1] model/rest-60) 0) => 0
     "per week, rounded: done from what was logged, planned from the rest"
-    (first (sut/minute-weeks ex a1 "2026-11-16")) => {:start "2026-11-16" :done 8 :planned 5}))
+    (first (sut/minute-weeks ex a1 "2026-11-16")) => {:start "2026-11-16" :done 8 :planned 5 :asked 13}))
 
 (specification {:covers {`winterval.engine/plan-changes "814620,44c79c"}} "plan-changes"
   (assertions

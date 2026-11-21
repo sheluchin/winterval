@@ -241,7 +241,9 @@
    ::schedule   [:vector ::session]
    ::week-reps  [:map [:week pos-int?] [:done nat-int?] [:planned nat-int?]]
    ;; a calendar week (Monday) of work, kg moved, across every plan
-   ::work-week  [:map [:start ::date] [:done nat-int?] [:planned nat-int?]]
+   ;; :asked, what the plan asked for (logged as prescribed + planned): the chart's plan line
+   ::work-week  [:map [:start ::date] [:done nat-int?] [:planned nat-int?]
+                 [:asked {:optional true} nat-int?]]
    ;; one lift of the current plan: its logged sessions, planned against done
    ::lift-diff  [:map
                  [:track :keyword]
