@@ -434,15 +434,15 @@
                   "Use this in the plan from now on"))]))
 
 (defn- corner-stepper
-  "Sets done, adjustable, in the sets corner of a logged card."
-  [track-id session entry]
-  (let [n (e/sets-done entry)]
-    [:div (sx :inline)
-     (ui/button {:variant :outline :size :icon :aria-label "One set fewer" :disabled (zero? n)
-                 :on {:click [[:adjust track-id session -1]]}} "−")
-     [:span (sx [:num :stepper-value]) (str n)]
-     (ui/button {:variant :outline :size :icon :aria-label "One set more"
-                 :on {:click [[:adjust track-id session 1]]}} "+")]))
+  "A sets count with − and + in the sets corner: the sets to do before
+  logging, the sets done after. − stops at `floor`."
+  [n floor less more]
+  [:div (sx :inline)
+   (ui/button {:variant :outline :size :icon :aria-label "One set fewer" :disabled (<= n floor)
+               :on {:click less}} "−")
+   [:span (sx [:num :stepper-value]) (str n)]
+   (ui/button {:variant :outline :size :icon :aria-label "One set more"
+               :on {:click more}} "+")])
 
 (defn slot-card
   "A lift on Today: a band with its name, HEAVY/LIGHT (or the logged
@@ -452,8 +452,11 @@
   [state session {:keys [track rx entry]}]
   (let [id      (:track/id track)
         ;; what today is done as: the plan, or another variation or bell
-        did     (merge rx (if entry (:log/actual entry) (get-in state [:actual/today id])))
-        differs? (not= rx did)
+        did0    (merge rx (if entry (:log/actual entry) (get-in state [:actual/today id])))
+        differs? (not= rx did0)
+        ;; sets picked before logging: the timer runs them, Done logs them
+        pre-n   (when-not entry (get-in state [:sets/today id]))
+        did     (cond-> did0 pre-n (assoc :rx/sets pre-n))
         did-ex  (m/exercises (:rx/exercise did))
         sided   (:exercise/sided did-ex)
         timing? (= id (get-in state [:timer :track]))
@@ -485,13 +488,20 @@
       [:div (sx :quad)
        (corner bell nil [[:actual/open id :bell]])
        (corner pace)
-       (if entry
-         (corner {:label "Sets done"} (corner-stepper id session entry))
-         (corner sets))
+       (cond
+         entry   (corner {:label "Sets done"}
+                         (corner-stepper (e/sets-done entry) 0
+                                         [[:adjust id session -1]] [[:adjust id session 1]]))
+         timing? (corner sets)
+         :else   (corner (cond-> sets pre-n (assoc :plan (str (:rx/sets rx))))
+                         (corner-stepper (:rx/sets did) 1 [[:sets/plan id -1]] [[:sets/plan id 1]])))
        (corner reps)]
       [:div (sx :quad-body)
        (when picker (actual-picker state id session picker rx did))
        (when differs? (actual-note id session rx did))
+       (when pre-n
+         [:p (sx :muted-xs) pre-n " sets today; the plan says " (:rx/sets rx) "."
+          (when (< pre-n (:rx/sets rx)) " Fewer is Partial: next time repeats this step.")])
        (cond
          entry   [:div (sx :stack-sm)
                   (let [n (e/sets-done entry) planned (:rx/sets (:log/rx entry))]

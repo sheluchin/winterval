@@ -66,6 +66,7 @@
             "While the timer runs, its card fills the screen and nothing scrolls, so a stray touch can't move it. The top right corner counts down, the bottom left shows your set. Stop timer or Done closes it."
             "The plan is a guide. Tap the lift's name to do another variation today, or the Bell corner for another bell, before or after logging. A dot and the struck-through plan value show what changed."
             "A different variation or bell today doesn't change your progression: that follows the plan and the sets you did. To keep the change, tap Use this in the plan from now on; your progress is kept."
+            "Want more or fewer sets today? Before you start, tap − or + in the sets corner: the timer runs that many and Done logs them. Fewer than planned is Partial; more doesn't change your next step."
             "Start timer runs the sets for you: a set at the top of each minute, or your rest between ladders. It counts down 5 seconds with low ticks, then beeps: go."
             "The last 5 seconds of every timed minute or rest tick with a higher sound before the next beep, so you can get set without watching the screen. Sound and vibration can be turned off in Settings."
             (str "Then tap " (outcome-term :done) ". Sets done starts at the planned sets; adjust it with − and + to what you actually did.")

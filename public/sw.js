@@ -1,6 +1,6 @@
 // Offline support: serve from cache, refresh the cache in the background.
-const CACHE = "winterval-fca49ffe";
-const SHELL = ["./", "index.html", "style.css?v=fca49ffe", "js/main.js?v=fca49ffe", "manifest.webmanifest",
+const CACHE = "winterval-06beec3e";
+const SHELL = ["./", "index.html", "style.css?v=06beec3e", "js/main.js?v=06beec3e", "manifest.webmanifest",
                "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {

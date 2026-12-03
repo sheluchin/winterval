@@ -280,12 +280,17 @@
     (let [[id outcome] args
           {:keys [session rx]} (slot state id)
           actual (e/actual-diff rx (get-in state [:actual/today id]))
+          ;; sets picked before starting: logged as the sets done
+          extra  (some-> (get-in state [:sets/today id]) (- (:rx/sets rx)))
           state' (-> state
                      (update-in [:athlete :athlete/log] conj
                                 (cond-> {:log/date (today-date) :log/session session :log/track id
                                          :log/rx rx :log/outcome outcome}
                                   actual (assoc :log/actual actual)))
+                     (cond-> (and extra (not (zero? extra)))
+                       (update-in [:athlete :athlete/log] e/adjust-sets session id extra))
                      (update :actual/today dissoc id)
+                     (update :sets/today dissoc id)
                      (dissoc :actual/open))
           cycle  (v/cycle* state')
           log    (v/log* state')
@@ -388,8 +393,17 @@
 
     :toast/dismiss (dissoc state :toast)
 
+    ;; sets for today, picked before logging; back at the plan it's dropped
+    :sets/plan (let [[id delta] args
+                     planned (:rx/sets (:rx (slot state id)))
+                     n       (max 1 (+ (get-in state [:sets/today id] planned) delta))]
+                 (if (= n planned)
+                   (update state :sets/today dissoc id)
+                   (assoc-in state [:sets/today id] n)))
+
     :timer/start (let [id  (first args)
-                       rx  (:rx (slot state id))
+                       n   (get-in state [:sets/today id])
+                       rx  (cond-> (:rx (slot state id)) n (assoc :rx/sets n))
                        now (js/Date.now)]
                    (wake-lock! true)
                    (audio!)   ; unlock sound inside the tap; the lead-in ticks follow
