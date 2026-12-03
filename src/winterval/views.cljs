@@ -40,7 +40,8 @@
    :shell-today {:class ["gap-3" "pb-24"]}
    :button-pair {:class ["grid" "grid-cols-2" "gap-2"]}
    ;; a lift's icon in its Today tab: text-sized, a little quieter than the name
-   :tab-icon    {:class ["inline-block" "size-[1.15em]" "shrink-0" "align-[-0.2em]" "mr-1" "opacity-80"]}
+   ;; a lift's icon before its name: text-sized, a little quieter than the name
+   :lift-icon   {:class ["inline-block" "size-[1.15em]" "shrink-0" "align-[-0.2em]" "mr-1" "opacity-80"]}
    :nav-bar     {:class ["sticky" "top-0" "z-10" "flex" "items-center" "justify-between" "gap-3"
                          "bg-background" "pt-3" "pb-2"]}
    :screen-title {:class ["text-xl" "font-semibold"]}
@@ -257,6 +258,16 @@
 
 (defn- ex [t] (m/exercises (:track/exercise t)))
 (defn- ex-name [t] (:exercise/name (ex t)))
+
+(defn- fam-icon
+  "The small figure of lift family `family`, set before a lift's name."
+  [family]
+  (icons/lift-icon family (sx :lift-icon)))
+
+(defn- lift-icon
+  "The small figure of exercise `id`'s family."
+  [id]
+  (fam-icon (:exercise/family (m/exercises id))))
 
 (defn- field-error [state k]
   (when-let [msg (get-in state [:errors k])] [:p (sx :error) msg]))
@@ -554,7 +565,7 @@
                     step (e/next-step cyc m/exercises log track)]]
           [:div (sx :stack-xs {:replicant/key (str track)})
            [:div (sx :between)
-            [:span (sx :strong-sm) (ex-name t) " · " (e/fmt-rx rx)]
+            [:span (sx :strong-sm) (lift-icon (:track/exercise t)) (ex-name t) " · " (e/fmt-rx rx)]
             [:div (sx :inline) (outcome-badge outcome) (unlog-button track session)]]
            (sets-stepper track session entry)
            (effort-row track session entry (ex-name t))
@@ -636,8 +647,7 @@
                               {:type "button" :replicant/key (name id) :aria-pressed (= id cur)
                                :on {:click [[:today/lift id]]}})
                   (when entry (str (:mark (outcomes (:log/outcome entry))) " "))
-                  (icons/lift-icon (:exercise/family (m/exercises (:track/exercise track)))
-                                   (sx :tab-icon))
+                  (fam-icon (:exercise/family (m/exercises (:track/exercise track))))
                   (ex-name track)])])
             (slot-card state session s)
             (when (and (:entry s) nxt)
@@ -675,7 +685,9 @@
          :let [t (e/track cyc track) did (did-rx rx actual)]]
      [:div {:replicant/key (str track)}
       [:div (sx :plan-line)
-       [:span (sx :plan-label) (:exercise/name (m/exercises (:rx/exercise did))) (role-badge (:track/role t))]
+       [:span (sx :plan-label)
+        [:span (lift-icon (:rx/exercise did)) (:exercise/name (m/exercises (:rx/exercise did)))]
+        (role-badge (:track/role t))]
        [:span (sx :inline)
         [:span (sx :num) (e/fmt-rx did)]
         (when sets [:span (sx :muted-xs) (sets-label sets)])
@@ -691,7 +703,7 @@
 
 (defn- lift-line [{:lift/keys [exercise light-kg heavy-kg]}]
   [:div (sx :plan-line {:replicant/key (name exercise)})
-   [:span (sx :strong-sm) (ex-name* exercise)]
+   [:span (sx :strong-sm) (lift-icon exercise) (ex-name* exercise)]
    [:span (sx :num) light-kg " / " heavy-kg " kg"]])
 
 
@@ -715,7 +727,7 @@
            (for [{:keys [exercise role kg]} lifts]
              [:div (sx :week-lift {:replicant/key (name exercise)})
               [:span (role-badge role)]
-              [:span (ex-name* exercise)]
+              [:span (lift-icon exercise) (ex-name* exercise)]
               [:span (sx :week-kg) kg " kg"]])]))])])
 
 (defn- current-plan-card [{:keys [setup started]}]
@@ -810,7 +822,8 @@
       [:span (sx :muted-xs) (if (even? i) "HEAVY on A, LIGHT on B" "LIGHT on A, HEAVY on B")]]
      [:div (sx :tap-grid)
       (for [f m/families]
-        (tap {:on? (= fam (:family/id f)) :off? (not (free? f)) :label (:family/name f) :key (:family/id f)}
+        (tap {:on? (= fam (:family/id f)) :off? (not (free? f)) :key (:family/id f)
+              :label (list (fam-icon (:family/id f)) (:family/name f))}
              [[:plan/set-family g i (name (:family/id f))]]))]
      (let [vars (:family/variations (m/family-index fam))]
        (when (> (count vars) 1)
@@ -849,7 +862,7 @@
                                        (name rb) " " (kg rb) " kg. Change")
                       :on {:click [[:plan/open t]]}})
          [:span (sx :grow)
-          [:span (sx :lift-name) (get-in m/family-index [family :family/name] (ex-name* exercise))]
+          [:span (sx :lift-name) (fam-icon family) (get-in m/family-index [family :family/name] (ex-name* exercise))]
           [:span (sx :muted-xs) variation]]
          (role-kg ra (kg ra))
          (if b (role-kg rb (kg rb)) [:span (sx :muted) "–"])]
@@ -1054,7 +1067,7 @@
           (when (and (= metric :reps) (> (count fams) 1))
             [:div (sx :pick-row {:role "group" :aria-label "Lift"})
              (for [f fams]
-               (tap {:key f :on? (= f fam) :label (get-in m/family-index [f :family/name])}
+               (tap {:key f :on? (= f fam) :label (list (fam-icon f) (get-in m/family-index [f :family/name]))}
                     [[:work/family f]]))])
           ;; readout for the selected week: values lead, labels follow
           [:div (sx :stack-xs)
@@ -1271,7 +1284,7 @@
   (let [t (e/track cyc track) did (did-rx rx actual)]
     [:div (sx :log-row {:replicant/key (str "l" date "-" i)})
      [:div (sx [:stack-xs :grow])
-      [:div (sx :strong-sm) (:exercise/name (m/exercises (:rx/exercise did))) " · " (e/fmt-rx did)
+      [:div (sx :strong-sm) (lift-icon (:rx/exercise did)) (:exercise/name (m/exercises (:rx/exercise did))) " · " (e/fmt-rx did)
        (when sets (str " · " (sets-label sets)))]
       [:div (sx :muted-xs) (ch/fmt-date date) " · session " (inc session)
        (when t (str " · " (name (:track/role t)))) " · earlier plan"]

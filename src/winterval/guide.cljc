@@ -62,7 +62,8 @@
    {:id    :today
     :tab   :today
     :title (tab-label :today)
-    :items ["Today shows one lift at a time, so it fits the screen: the tabs at the top switch lifts, each with a small figure of the lift, and ✓ marks one logged. After Done, rate it or add a note, then tap Next for the next lift."
+    :items ["Today shows one lift at a time, so it fits the screen: the tabs at the top switch lifts, and ✓ marks one logged. After Done, rate it or add a note, then tap Next for the next lift."
+            "A small figure of each lift marks it in the tabs, and wherever lifts are listed in Plan and Progress."
             "Each lift's card has four corners that never move: bell top left, pace or rest top right, sets bottom left, reps bottom right. Tap (i) for how to do the lift and about how long it takes."
             "While the timer runs, its card fills the screen and nothing scrolls, so a stray touch can't move it. The top right corner counts down, the bottom left shows your set. Stop timer or Done closes it."
             "The plan is a guide. Tap the lift's name to do another variation today, or the Bell corner for another bell, before or after logging. A dot and the struck-through plan value show what changed."
