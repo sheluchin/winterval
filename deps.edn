@@ -13,4 +13,4 @@
          :extra-deps  {fulcrologic/fulcro-spec {:mvn/version "3.2.11"}}
          :jvm-opts    ["-Dguardrails.enabled=true" "-Dguardrails.mode=:all"
                        "-Dguardrails.config=guardrails-test.edn"]
-         :main-opts   ["-e" "(require 'fulcro-spec.reporters.terminal 'winterval.engine-test 'winterval.ui-test 'winterval.charts-test 'winterval.guide-test 'winterval.timer-test) (let [{:keys [fail error]} (clojure.test/run-tests 'winterval.engine-test 'winterval.ui-test 'winterval.charts-test 'winterval.guide-test 'winterval.timer-test)] (System/exit (+ fail error)))"]}}}
+         :main-opts   ["-e" "(require 'fulcro-spec.reporters.terminal 'winterval.engine-test 'winterval.ui-test 'winterval.charts-test 'winterval.guide-test 'winterval.timer-test 'winterval.icons-test) (let [{:keys [fail error]} (clojure.test/run-tests 'winterval.engine-test 'winterval.ui-test 'winterval.charts-test 'winterval.guide-test 'winterval.timer-test 'winterval.icons-test)] (System/exit (+ fail error)))"]}}}

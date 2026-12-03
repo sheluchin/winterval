@@ -21,6 +21,7 @@
             [winterval.engine :as e]
             [winterval.model :as m]
             [winterval.guide :as guide]
+            [winterval.icons :as icons]
             [winterval.timer :as t]
             [winterval.ui :as ui]
             [winterval.vocab :as voc]))
@@ -38,6 +39,8 @@
    :shell-page  {:class ["gap-5" "pb-44"]}
    :shell-today {:class ["gap-3" "pb-24"]}
    :button-pair {:class ["grid" "grid-cols-2" "gap-2"]}
+   ;; a lift's icon in its Today tab: text-sized, a little quieter than the name
+   :tab-icon    {:class ["inline-block" "size-[1.15em]" "shrink-0" "align-[-0.2em]" "mr-1" "opacity-80"]}
    :nav-bar     {:class ["sticky" "top-0" "z-10" "flex" "items-center" "justify-between" "gap-3"
                          "bg-background" "pt-3" "pb-2"]}
    :screen-title {:class ["text-xl" "font-semibold"]}
@@ -633,6 +636,8 @@
                               {:type "button" :replicant/key (name id) :aria-pressed (= id cur)
                                :on {:click [[:today/lift id]]}})
                   (when entry (str (:mark (outcomes (:log/outcome entry))) " "))
+                  (icons/lift-icon (:exercise/family (m/exercises (:track/exercise track)))
+                                   (sx :tab-icon))
                   (ex-name track)])])
             (slot-card state session s)
             (when (and (:entry s) nxt)
