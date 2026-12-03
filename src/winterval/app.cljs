@@ -299,7 +299,10 @@
       (when (= id (get-in state [:timer :track])) (wake-lock! false))
       (-> state'
           (cond-> (= id (get-in state [:timer :track])) (dissoc :timer))
-          (cond-> done? (assoc :summary session))
+          ;; a finished session: the next one opens on its first lift
+          (cond-> done? (-> (assoc :summary session) (dissoc :today/lift)))
+          ;; otherwise stay on the lift just logged, to rate it; Next moves on
+          (cond-> (not done?) (assoc :today/lift id))
           (toast (str (track-label cycle id) ": " (v/outcome-label outcome) ". "
                       (next-step-text step)))))
 
@@ -392,6 +395,9 @@
                    state)
 
     :toast/dismiss (dissoc state :toast)
+
+    ;; which of today's lifts is on screen
+    :today/lift (assoc state :today/lift (first args))
 
     ;; sets for today, picked before logging; back at the plan it's dropped
     :sets/plan (let [[id delta] args
@@ -630,10 +636,12 @@
 
 ;; --- Keyboard shortcuts ------------------------------------------------------
 
-(defn- first-open-slot [state]
-  (->> (:slots (e/today (v/cycle* state) m/exercises (v/log* state)))
-       (remove :entry)
-       first))
+(defn- first-open-slot
+  "The unlogged lift keys act on: the one on screen, else the first."
+  [state]
+  (let [open (remove :entry (:slots (e/today (v/cycle* state) m/exercises (v/log* state))))]
+    (or (some #(when (= (:today/lift state) (:track/id (:track %))) %) open)
+        (first open))))
 
 (defn key->actions [state ^js ev]
   (let [k     (.-key ev)

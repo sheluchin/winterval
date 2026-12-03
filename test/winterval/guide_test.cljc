@@ -23,8 +23,8 @@
     "a calendar term reads as its mark then its legend word"
     (sut/cal-term :open) => "… In progress"))
 
-(specification {:covers {`winterval.guide/sections "956151"
-                         `winterval.guide/text "9dbbe3,5936ec"
+(specification {:covers {`winterval.guide/sections "a1a413"
+                         `winterval.guide/text "9dbbe3,c788ff"
                          `winterval.vocab/tabs "d28265"
                          `winterval.vocab/outcomes "0509ba"
                          `winterval.vocab/cal-marks "3c281d"
@@ -53,7 +53,7 @@
     "is in the guide for every page split into sections"
     (every? (fn [tab] (some #{(sut/section-line tab)} (mapcat :items sut/sections))) (keys v/page-sections)) => true))
 
-(specification {:covers {`winterval.guide/quickstart "57415c"}} "quickstart"
+(specification {:covers {`winterval.guide/quickstart "a74927"}} "quickstart"
   (assertions
     "is at most 7 steps, so it fits one phone screen"
     (<= (count sut/quickstart) 7) => true

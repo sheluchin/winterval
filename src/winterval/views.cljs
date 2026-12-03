@@ -33,7 +33,11 @@
   ;; Sized for a phone held at arm's length while walking around a gym: body
   ;; text 16px+, secondary text never below 14px, every tap target 44px+.
   ;; pb-44 clears the bottom tab bar plus a toast above it.
-  {:shell       {:class ["mx-auto" "grid" "max-w-xl" "grid-cols-[minmax(0,1fr)]" "gap-5" "px-4" "pb-44"]}
+  ;; one padding/gap key per page: two would fight in Tailwind's CSS order
+  {:shell       {:class ["mx-auto" "grid" "max-w-xl" "grid-cols-[minmax(0,1fr)]" "px-4"]}
+   :shell-page  {:class ["gap-5" "pb-44"]}
+   :shell-today {:class ["gap-3" "pb-24"]}
+   :button-pair {:class ["grid" "grid-cols-2" "gap-2"]}
    :nav-bar     {:class ["sticky" "top-0" "z-10" "flex" "items-center" "justify-between" "gap-3"
                          "bg-background" "pt-3" "pb-2"]}
    :screen-title {:class ["text-xl" "font-semibold"]}
@@ -444,6 +448,11 @@
    (ui/button {:variant :outline :size :icon :aria-label "One set more"
                :on {:click more}} "+")])
 
+(defn- done-button [id]
+  (let [{:keys [label mark]} (outcomes :done)]
+    (ui/button (sx :full {:variant :outline :size :lg :on {:click [[:log id :done]]}})
+               (str mark " " label))))
+
 (defn slot-card
   "A lift on Today: a band with its name, HEAVY/LIGHT (or the logged
   result) and an (i) for how to do it, then four fixed corners: bell, pace,
@@ -512,13 +521,13 @@
                   (note-field id session entry (ex-name track))
                   (unlog-button id session)]
          timing? (timer-controls state)
-         :else   (ui/button (sx :full {:size :lg :on {:click [[:timer/start id]]}})
-                            "Start timer"))
+         ;; side by side, so the whole lift fits one phone screen
+         :else   [:div (sx :button-pair)
+                  (ui/button (sx :full {:size :lg :on {:click [[:timer/start id]]}})
+                             "Start timer")
+                  (done-button id)])
        ;; one way to log: Done, then lower Sets done if you stopped short
-       (when-not entry
-         (let [{:keys [label mark]} (outcomes :done)]
-           (ui/button (sx :full {:variant :outline :size :touch :on {:click [[:log id :done]]}})
-                      (str mark " " label))))])))
+       (when (and timing? (not entry)) (done-button id))])))
 
 (declare schedule* today-date)
 
@@ -596,19 +605,40 @@
                (str/replace (:ago voc/backup-nudge) "{n}" (str due)))]
             (ui/button {:variant :outline :size :sm :on {:click [[:backup/share]]}}
                        (:button voc/backup-nudge))])
-         [:div
-          [:h2 (sx :h2) "Week " week " · Day " (:day/label day)]
+         ;; kept to two short lines, so a lift fits one screen under it
+         [:div (sx :stack-xs)
+          [:h2 (sx :h3) "Week " week " · Day " (:day/label day)]
           (let [row (first (filter #(= session (:session %)) (schedule* state)))]
             (cond
               (:late-from row)
-              [:p (sx :muted) "Missed " (ch/fmt-date (:late-from row)) ". Do it today; later sessions move with it."]
+              [:p (sx :muted-xs) "Missed " (ch/fmt-date (:late-from row)) ". Do it today; later sessions move with it."]
               ;; a rest day, or training on an extra day: either is fine
               (and row (pos? (compare (:date row) (today-date state))))
-              [:p (sx :muted) "Planned for " (ch/fmt-date (:date row))
-               ". Training today instead? Go ahead: later sessions move up."]
+              [:p (sx :muted-xs) "Planned for " (ch/fmt-date (:date row))
+               ". Training today moves later sessions up."]
               :else
-              [:p (sx :muted) (weekday-name (e/weekday (e/date->day (today-date state))))]))]
-         (for [s slots] (slot-card state session s))
+              [:p (sx :muted-xs) (weekday-name (e/weekday (e/date->day (today-date state))))]))]
+         ;; one lift on screen at a time; tabs switch, a mark shows what's logged
+         (let [ids  (map (comp :track/id :track) slots)
+               cur  (or (some #{(:today/lift state)} ids)
+                        (some #(when-not (:entry %) (:track/id (:track %))) slots)
+                        (first ids))
+               s    (some #(when (= cur (:track/id (:track %))) %) slots)
+               nxt  (some #(when (and (not (:entry %)) (not= cur (:track/id (:track %)))) %) slots)]
+           (list
+            (when (> (count slots) 1)
+              [:div (sx :sections {:role "group" :aria-label "Lifts" :replicant/key "lift-tabs"})
+               (for [{:keys [track entry]} slots :let [id (:track/id track)]]
+                 [:button (sx [:seg-btn :section-btn (when (= id cur) :seg-on)]
+                              {:type "button" :replicant/key (name id) :aria-pressed (= id cur)
+                               :on {:click [[:today/lift id]]}})
+                  (when entry (str (:mark (outcomes (:log/outcome entry))) " "))
+                  (ex-name track)])])
+            (slot-card state session s)
+            (when (and (:entry s) nxt)
+              (ui/button (sx :full {:size :lg :replicant/key "next"
+                                    :on {:click [[:today/lift (:track/id (:track nxt))]]}})
+                         "Next: " (ex-name (:track nxt)) " ›"))))
          ;; while a lift's timer runs, its card fills the screen and nothing
          ;; scrolls, so a stray touch on a phone put down can't move it away
          (when-let [s (some #(when (= (get-in state [:timer :track]) (:track/id (:track %))) %) slots)]
@@ -1214,11 +1244,20 @@
             [:span (sx :legend-key {:class class}) mark] label])
          [:span (sx :inline) [:span (sx [:legend-key :cal-today])] "Today"]]))))
 
-(defn- selected-session [cyc today s]
+(defn- selected-session
+  "The session of the day outlined on the calendar: the one tapped, else
+  the next to do. Its title says which, so it reads as the calendar's."
+  [cyc today s picked?]
   (when s
     (ui/card {}
+      (ui/card-header {}
+        (ui/card-title {} (ch/fmt-date (:date s))
+                       (cond (= today (:date s)) " · today"
+                             picked?             " · picked on the calendar"
+                             :else               " · next session"))
+        (ui/card-description {} "Week " (:week s) (when (:projected? s) " · planned")
+                             " · tap another day to see its lifts"))
       (ui/card-content (sx :stack-sm)
-        [:div (sx :muted-xs) "Week " (:week s) (when (:projected? s) " · planned")]
         (session-row cyc today s)))))
 
 (defn- log-row
@@ -1297,7 +1336,8 @@
                    (list
                     (stat-tiles sched log cyc)
                     (calendar sched today selected (:cal/month state))
-                    (selected-session cyc today (some #(when (= selected (:date %)) %) sched))))
+                    (selected-session cyc today (some #(when (= selected (:date %)) %) sched)
+                                      (some? (:cal/selected state)))))
        :results  (or (when-let [card (work-card state)]
                        (list card (results-tiles state) (week-card state)))
                      [:p (sx :muted) "Nothing to show yet. Plan your lifts, then log one."]))]))
@@ -1451,7 +1491,9 @@
          [:dt [:kbd (sx :kbd) k]] [:dd (sx :muted) what]])])])
 
 (defn app [state]
-  [:main (sx :shell)
+  ;; Today clears only the tab bar, so a lift fits one screen without
+  ;; scrolling; a toast may cover the bottom of it for a moment
+  [:main (sx [:shell (if (= :today (:tab state)) :shell-today :shell-page)])
    ;; top: where you are, plus undo and help. Undo is always there (disabled
    ;; when there's nothing to take back) so the bar never shifts.
    [:header (sx :nav-bar)

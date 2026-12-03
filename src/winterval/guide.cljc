@@ -40,7 +40,7 @@
   "What the ? screen leads with: one short line per step, readable at a
   glance mid-workout. `sections` below is the full guide, folded under it."
   ["First: Plan → Change plan. Pick lifts, bells, days."
-   "Today shows your next session. Work top to bottom."
+   "Today shows your next session, one lift per tab."
    "Tap Start timer. Ticks count you in; go on the beep."
    ;; non-breaking space: the mark never wraps away from its word
    (str "Finished the lift? Tap " (str/replace (outcome-term :done) " " " ") ".")
@@ -62,7 +62,8 @@
    {:id    :today
     :tab   :today
     :title (tab-label :today)
-    :items ["Work through the cards top to bottom. Each card has four corners that never move: bell top left, pace or rest top right, sets bottom left, reps bottom right. Tap (i) for how to do the lift and about how long it takes."
+    :items ["Today shows one lift at a time, so it fits the screen: the tabs at the top switch lifts, and ✓ marks one logged. After Done, rate it or add a note, then tap Next for the next lift."
+            "Each lift's card has four corners that never move: bell top left, pace or rest top right, sets bottom left, reps bottom right. Tap (i) for how to do the lift and about how long it takes."
             "While the timer runs, its card fills the screen and nothing scrolls, so a stray touch can't move it. The top right corner counts down, the bottom left shows your set. Stop timer or Done closes it."
             "The plan is a guide. Tap the lift's name to do another variation today, or the Bell corner for another bell, before or after logging. A dot and the struck-through plan value show what changed."
             "A different variation or bell today doesn't change your progression: that follows the plan and the sets you did. To keep the change, tap Use this in the plan from now on; your progress is kept."
@@ -102,7 +103,8 @@
             "Calendar: the tiles show the week you're in, sessions done, and the projected finish date, with how many days it has slipped."
             (str "The calendar marks each training day: " (cal-term :done) ", " (cal-term :partial)
                  " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
-                 " for what's ahead. Today has an amber ring. Tap a day to see its lifts.")
+                 " for what's ahead. Today has an amber ring.")
+            "The outlined day's lifts show under the calendar: your next session, until you tap another day."
             "The calendar shows one month at a time, opening on the selected day's; ‹ and › step to the plan's other months."
             "Results: Work per week puts every plan on one chart: Weight (kg moved), Minutes (estimated from each lift's timing) or Reps of one lift, any variation."
             "Blue is done, grey still to do, and the light step line is what the plan asked, so a gap between bar and line is plan vs done. A dashed line marks each new plan, the amber line today."
