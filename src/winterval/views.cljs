@@ -1343,7 +1343,8 @@
         log      (log* state)
         today    (today-date state)
         sched    (schedule* state)
-        next-s   (first (filter #(not= :done (ch/session-status %)) sched))
+        ;; the session Today shows: a Partial one is finished, not next
+        next-s   (first (filter #(#{:planned :open} (ch/session-status %)) sched))
         selected (or (:cal/selected state) (:date next-s))]
     [:div (sx :stack)
      [:h2 (sx :h2) "Progress"]
