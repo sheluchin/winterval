@@ -7,7 +7,8 @@
             [winterval.malli-specs :as ms]
             [winterval.model :as m]
             [winterval.timer :as t]
-            [winterval.views :as v]))
+            [winterval.views :as v]
+            [winterval.vocab :as voc]))
 
 ;; --- State & persistence -----------------------------------------------------
 
@@ -62,7 +63,8 @@
     (when (ms/validate ::ms/backed-up d) d)))
 
 (defn initial-tab []
-  (let [t (some-> (js/URLSearchParams. (.-search js/location)) (.get "tab") keyword)]
+  (let [t (some-> (js/URLSearchParams. (.-search js/location)) (.get "tab") keyword)
+        t (get voc/tab-aliases t t)]
     (if (v/screens t) t :today)))
 
 (defn build-id
@@ -274,7 +276,7 @@
 
 (defn handle [state [action & args]]
   (case action
-    :tab (assoc state :tab (first args))
+    :tab (assoc state :tab (get voc/tab-aliases (first args) (first args)))
 
     :log
     (let [[id outcome] args
@@ -387,14 +389,16 @@
                 (toast "Undone." false))
             (toast state "Nothing to undo." false))
 
-    :remove-last (if-let [entry (peek (v/log* state))]
-                   (-> state
-                       (update-in [:athlete :athlete/log] pop)
-                       (toast (str "Removed " (track-label (v/cycle* state) (:log/track entry))
-                                   " from " (:log/date entry) ".")))
-                   state)
-
     :toast/dismiss (dissoc state :toast)
+
+    ;; view-only selections: not part of the athlete, so never an undo step.
+    ;; the week Weeks shows, as its Monday: the chart, the month calendar and
+    ;; the week card all read it. The calendar's month follows it again.
+    :week/select  (-> state
+                      (assoc :week/selected (v/monday-of (first args)))
+                      (dissoc :cal/month))
+    ;; Weeks' chart card: the work chart or the month calendar
+    :week/view    (assoc state :week/view (first args))
 
     ;; which of today's lifts is on screen
     :today/lift (assoc state :today/lift (first args))
@@ -473,9 +477,6 @@
                      (assoc-in [:athlete :athlete/prefs :theme] t)
                      (toast (str "Theme: " (v/theme-label t) "."))))
 
-    ;; which plan week Plan › Sessions shows
-    :plan/week (assoc state :plan/week (first args))
-
     ;; --- plan editor: the draft is view state; only :plan/save touches the athlete
     ;; a plan with nothing logged yet opens on the shape picker: building
     ;; from scratch starts with how many days and lifts
@@ -553,27 +554,22 @@
                            (count (get-in state [:athlete :athlete/history])))]
           (if (and archived?
                    (not (js/confirm (str "Start the new plan today? Your current plan and its "
-                                         "history move to Plan history. You can undo this right after."))))
+                                         "history move to Earlier plans. You can undo this right after."))))
             state
             (-> state
                 (assoc :athlete athlete)
-                (dissoc :plan/draft :plan/open :plan/shape :summary :cal/selected :work/week)
+                (dissoc :plan/draft :plan/open :plan/shape :summary :week/selected :cal/month)
                 (update :errors dissoc :plan)
                 (toast (case kind
                          :same "No changes to save."
                          :days "Training days updated. Your progress is kept."
                          :lifts "Plan updated. Your progress is kept."
                          :new  (if archived?
-                                 "New plan started. Your previous plan is in Plan history."
+                                 "New plan started. Your previous plan is under Earlier plans in Change plan."
                                  "Plan updated."))))))))
 
-    ;; view-only selections: not part of the athlete, so never an undo step
-    :work/select  (assoc state :work/week (first args))
-    ;; which section of a page is on screen
-    :section      (let [[tab k] args] (assoc-in state [:section tab] k))
     :work/metric  (assoc state :work/metric (first args))
     :work/family  (assoc state :work/family (first args))
-    :cal/select   (assoc state :cal/selected (first args))
     :cal/month    (assoc state :cal/month (first args))
     ;; a workout card's (i): show or hide how to do the lift
     :card/help    (update state :help/open (fn [open] (let [open (or open #{}) id (first args)]

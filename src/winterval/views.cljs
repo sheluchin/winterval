@@ -96,8 +96,6 @@
    :pick-row    {:class ["grid" "grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))]" "gap-1"]}
    :plan-line   {:class ["flex" "items-center" "justify-between" "gap-2" "text-base"]}
    :plan-label  {:class ["flex" "items-center" "gap-2" "text-muted-foreground"]}
-   :log-row     {:class ["flex" "items-center" "justify-between" "gap-3" "border-b" "px-5" "py-4"
-                         "last:border-b-0"]}
    :error       {:role "alert" :class ["text-base" "font-medium" "text-destructive"]}
    :check-row   {:class ["flex" "min-h-11" "items-center" "gap-3" "text-base" "font-medium"]}
    :checkbox    {:type "checkbox" :class ["size-6" "accent-current"]}
@@ -118,26 +116,11 @@
                          "text-lg" "font-medium" "leading-snug"]}
    :quick-num   {:class ["flex" "size-9" "shrink-0" "items-center" "justify-center" "rounded-full"
                          "bg-secondary" "text-lg" "font-semibold" "tabular-nums"]}
-   :week-list   {:class ["grid" "rounded-xl" "border"]}
-   :week-row    {:class ["grid" "grid-cols-[minmax(0,1fr)]" "gap-1.5" "border-b" "px-3" "py-2.5" "last:border-b-0"]}
-   ;; role | lift | bell: badges line up, so HEAVY and LIGHT trading places reads at a glance
-   :week-lift   {:class ["grid" "grid-cols-[4.5rem_minmax(0,1fr)_auto]" "items-center" "gap-2" "text-base"]}
-   :week-kg     {:class ["whitespace-nowrap" "font-medium" "tabular-nums"]}
-   :week-rest   {:class ["text-muted-foreground"]}
-   :week-day    {:class ["pt-0.5" "text-base" "font-semibold"]}
-   :week-tap    {:class ["min-h-11" "w-full" "cursor-pointer" "rounded-md" "text-left"
-                         "hover:bg-muted" "focus-visible:outline-2" "focus-visible:outline-ring"]}
    ;; ! beats the button recipe's whitespace-nowrap and centring: long labels wrap
    :choice      {:class ["h-auto" "min-h-11" "justify-start!" "whitespace-normal!" "py-2" "text-left"]}
    :lift-edit   {:class ["grid" "gap-3" "rounded-lg" "bg-muted" "p-3"]}
    :two-col     {:class ["grid" "grid-cols-2" "gap-3"]}
    :stepper-value {:class ["w-10" "text-center" "text-2xl" "font-semibold"]}
-   :timeline    {:class ["ml-1.5" "grid" "gap-5" "border-l" "border-border" "pl-5"]}
-   :timeline-item {:class ["relative"]}
-   :timeline-dot {:class ["absolute" "-left-[27px]" "top-1" "size-3" "rounded-full" "border-2"
-                          "border-background"]}
-   :timeline-dot-now  {:class ["bg-ring"]}
-   :timeline-dot-past {:class ["bg-muted-foreground"]}
    :tiles       {:class ["grid" "grid-cols-3" "gap-3"]}
    :tile        {:class ["grid" "content-start" "gap-1" "rounded-xl" "border" "bg-card" "p-3"]}
    :tile-value  {:class ["text-xl" "font-semibold" "leading-tight"]}
@@ -148,7 +131,6 @@
    :cal-empty   {:class ["text-muted-foreground"]}
    :cal-mark    {:class ["mt-0.5" "text-sm" "leading-none"]}
    :cal-today   {:class ["ring-2" "ring-ring"]}
-   :cal-selected {:class ["outline-2" "outline-offset-2" "outline-foreground"]}
    :legend      {:class ["flex" "flex-wrap" "items-center" "gap-x-4" "gap-y-1" "text-sm"
                          "text-muted-foreground"]}
    :legend-key  {:class ["inline-flex" "size-6" "items-center" "justify-center" "rounded" "text-xs"]}
@@ -205,7 +187,20 @@
    :layout-on   {:class ["border-pick" "ring-2" "ring-pick"]}
    :full        {:class ["w-full"]}
    :grow        {:class ["min-w-0" "flex-1"]}
-   :content-gap {:class ["grid" "gap-5"]}})
+   :content-gap {:class ["grid" "gap-5"]}
+   ;; --- Weeks: compact cards, so the plan, tiles and chart fit one screen
+   :panel       {:class ["rounded-xl" "border" "bg-card" "text-card-foreground" "p-3"]}
+   :panel-plain {:class ["border-border"]}
+   :panel-ring  {:class ["border-ring"]}
+   :lift-chips  {:class ["flex" "flex-wrap" "gap-1.5"]}
+   :lift-chip   {:class ["inline-flex" "items-center" "gap-1" "rounded-lg" "border" "px-2" "py-1" "text-base" "font-medium"]}
+   :lift-chip-tap {:class ["min-h-11" "hover:bg-muted"]}
+   ;; the selected week's days in the month calendar
+   :cal-week    {:class ["rounded-md" "bg-muted"]}
+   ;; where a new plan took over, between two calendar weeks
+   :cal-rule    {:class ["col-span-7" "my-1" "border-t" "border-dashed" "border-foreground" "pt-1" "text-sm"
+                         "text-muted-foreground"]}
+   :week-session {:class ["border-t" "pt-3"]}})
 
 (defn sx
   "Attribute map from named styles plus optional extra maps:
@@ -218,7 +213,6 @@
 ;; shared words and marks live in winterval.vocab, so the guide explains the
 ;; same ones the screens show
 (def outcomes voc/outcomes)
-
 
 (defn outcome-label [o] (get-in outcomes [o :label]))
 
@@ -273,7 +267,6 @@
   (when-let [msg (get-in state [:errors k])] [:p (sx :error) msg]))
 
 ;; --- Timer -------------------------------------------------------------------
-
 
 (defn- alternating? [rx]
   (= :alternating (get-in m/exercises [(:rx/exercise rx) :exercise/sided])))
@@ -595,7 +588,6 @@
         (ui/card-footer {}
           (ui/button (sx :full {:size :lg :on {:click [[:promote]]}}) "Move up a bell"))))))
 
-
 (defn today-view [state]
   (let [cyc     (cycle* state)
         log     (log* state)
@@ -673,12 +665,14 @@
   (e/schedule (cycle* state) m/exercises (log* state) (today-date state)))
 
 (defn- session-row
-  "One dated session in the timeline: logged lifts carry their outcome."
-  [cyc today s]
+  "One dated session in the timeline: logged lifts carry their outcome.
+  The session Today shows (on `next-date`) is tagged Next."
+  [cyc today s & [next-date]]
   [:div (sx :stack-tight {:replicant/key (str "s" (:session s))})
    [:div (sx :between)
     [:div (sx :strong-sm) (ch/fmt-date (:date s)) " · Day " (:day s)]
-    (when (= today (:date s)) (ui/badge {} "Today"))]
+    (cond (= today (:date s))     (ui/badge {} "Today")
+          (= next-date (:date s)) (ui/badge {:variant :outline} "Next"))]
    (when-let [late (:late-from s)]
      [:div (sx :muted-xs) "Moved from " (ch/fmt-date late) " (missed)"])
    (for [{:keys [track rx outcome sets note effort actual]} (:slots s)
@@ -700,46 +694,6 @@
 (declare folded)
 
 (defn- ex-name* [id] (get-in m/exercises [id :exercise/name] (name id)))
-
-(defn- lift-line [{:lift/keys [exercise light-kg heavy-kg]}]
-  [:div (sx :plan-line {:replicant/key (name exercise)})
-   [:span (sx :strong-sm) (lift-icon exercise) (ex-name* exercise)]
-   [:span (sx :num) light-kg " / " heavy-kg " kg"]])
-
-
-(defn- week-head [weekday text]
-  [:div [:span (sx :week-day) (subs (weekday-name weekday) 0 3)]
-   [:span (sx :muted) " · " text]])
-
-(defn- week-list
-  "The setup Monday to Sunday: which training day falls on each weekday, and
-  each lift's role and bell there. The swap between a day's two weekdays
-  shows as HEAVY and LIGHT trading places."
-  [setup]
-  [:ol (sx :week-list {:aria-label "Your week"})
-   (for [{:keys [weekday sessions]} (e/week-plan setup)]
-     [:li (sx (cond-> [:week-row] (empty? sessions) (conj :week-rest)) {:replicant/key (name weekday)})
-      (if (empty? sessions)
-        (week-head weekday "Rest")
-        (for [{:keys [label lifts]} sessions]
-          [:div (sx :stack-xs {:replicant/key label})
-           (week-head weekday (str "Day " label))
-           (for [{:keys [exercise role kg]} lifts]
-             [:div (sx :week-lift {:replicant/key (name exercise)})
-              [:span (role-badge role)]
-              [:span (lift-icon exercise) (ex-name* exercise)]
-              [:span (sx :week-kg) kg " kg"]])]))])])
-
-(defn- current-plan-card [{:keys [setup started]}]
-  (ui/card {}
-    (ui/card-header {}
-      [:div (sx :between)
-       (ui/card-title {} "Your plan")
-       (ui/button {:variant :outline :size :sm :on {:click [[:plan/edit]]}} "Change plan")]
-      (ui/card-description {}
-        (if started (str "Started " (ch/fmt-date started)) "Starts with your first logged lift")))
-    (ui/card-content (sx :stack-sm)
-      (week-list setup))))
 
 ;; --- Plan editor: one card per training day ----------------------------------
 
@@ -970,49 +924,6 @@
              "Save plan")
            (ui/button (sx :full {:variant :ghost :on {:click [[:plan/cancel]]}}) "Cancel")))))))
 
-(defn- date-y [d] (str (ch/fmt-date d) " " (subs d 0 4)))
-
-(defn- past-log [cyc log]
-  (folded (str "Logged lifts (" (count log) ")")
-    [:div (sx :stack-tight)
-     (for [[i {:log/keys [date track rx outcome sets note effort actual]}] (map-indexed vector log)
-           :let [t (e/track cyc track) did (did-rx rx actual)]]
-       [:div {:replicant/key (str i)}
-        [:div (sx :plan-line)
-         [:span (sx :muted-xs) date " · " (:exercise/name (m/exercises (:rx/exercise did))) " " (name (:track/role t))]
-         [:span (sx :inline) [:span (sx :num) (e/fmt-rx did)]
-          (when sets [:span (sx :muted-xs) (sets-label sets)])
-          (outcome-badge outcome)]]
-        (plan-line rx actual)
-        (note-line note effort)])]))
-
-(defn- plan-history
-  "Rule 8: every plan, newest first, so changing plans never loses the record."
-  [state]
-  (let [rows    (e/plan-timeline m/exercises (:athlete state) (today-date state))
-        history (rseq (vec (get-in state [:athlete :athlete/history] [])))]
-    [:div (sx :stack-sm)
-     [:h3 (sx :h3) "Plan history"]
-     (when (= 1 (count rows))
-       [:p (sx :muted) "Earlier plans appear here when you change your plan or finish a cycle."])
-     [:ol (sx :timeline)
-      (for [[i {:keys [setup started ended current? reason sessions]}] (map-indexed vector rows)
-            :let [past (when-not current? (nth history (dec i)))]]
-        [:li (sx :timeline-item {:replicant/key (str "p" i)})
-         [:span (sx [:timeline-dot (if current? :timeline-dot-now :timeline-dot-past)])]
-         [:div (sx :stack-tight)
-          [:div (sx :between)
-           [:div (sx :strong-sm)
-            (cond current? "Now"
-                  (= started ended) (date-y started)
-                  started  (str (date-y started) " – " (date-y ended))
-                  :else    (str "Ended " (date-y ended)))]
-           [:span (sx :muted-xs)
-            (str sessions " session" (when (not= 1 sessions) "s")
-                 (case reason :completed " · completed" :changed " · changed" ""))]]
-          (map lift-line (e/setup-lifts setup))
-          (when (and past (seq (:log past))) (past-log (:cycle past) (:log past)))]])]]))
-
 (defn- fmt-kg [n]
   (str (.toLocaleString n "en-GB") " kg"))
 
@@ -1022,158 +933,10 @@
   (vec (distinct (for [{:lift/keys [exercise]} (e/setup-lifts (e/cycle-setup (cycle* state)))]
                    (get-in m/exercises [exercise :exercise/family])))))
 
-(defn- work-card
-  "Every weekly measure in one chart, on one time axis across every plan:
-  weight moved, minutes lifting, or reps of one main exercise; done and
-  still planned, where each new plan took over, and today. One week stays
-  selected across measures; tap a week for its numbers."
-  [state]
-  (let [today    (today-date state)
-        athlete  (:athlete state)
-        metric   (:work/metric state :kg)
-        fams     (plan-families state)
-        fam      (or (some #{(:work/family state)} fams) (first fams))
-        fam-name (get-in m/family-index [fam :family/name])
-        weeks    (case metric
-                   :kg   (e/work-weeks m/exercises athlete today)
-                   :min  (e/minute-weeks m/exercises athlete today)
-                   :reps (e/rep-weeks m/exercises athlete today fam))
-        fmt      (case metric
-                   :kg   fmt-kg
-                   :min  #(str (.toLocaleString % "en-GB") " min")
-                   :reps #(str (.toLocaleString % "en-GB") " reps"))
-        changes  (e/plan-changes m/exercises athlete today)
-        this-wk  (e/day->date (e/week-start (e/date->day today)))
-        selected (or (:work/week state) this-wk)
-        {:keys [done planned asked]} (some #(when (= selected (:start %)) %) weeks)
-        change   (some #(when (= selected (e/day->date (e/week-start (e/date->day (:date %))))) %)
-                       changes)]
-    (when (seq weeks)
-      (ui/card {}
-        (ui/card-header {}
-          (ui/card-title {} "Work per week")
-          (ui/card-description {}
-            (case metric
-              :kg   "kg moved per week, every plan"
-              :min  "Minutes lifting per week, estimated from each lift's timing"
-              :reps (str fam-name " reps per week, any variation"))))
-        (ui/card-content (sx :stack-sm)
-          [:div (sx :seg {:role "group" :aria-label "Measure"})
-           (for [[k label] [[:kg "Weight"] [:min "Minutes"] [:reps "Reps"]]]
-             [:button (sx [:seg-btn (when (= k metric) :seg-on)]
-                          {:type "button" :replicant/key (name k) :aria-pressed (= k metric)
-                           :on {:click [[:work/metric k]]}})
-              label])]
-          (when (and (= metric :reps) (> (count fams) 1))
-            [:div (sx :pick-row {:role "group" :aria-label "Lift"})
-             (for [f fams]
-               (tap {:key f :on? (= f fam) :label (list (fam-icon f) (get-in m/family-index [f :family/name]))}
-                    [[:work/family f]]))])
-          ;; readout for the selected week: values lead, labels follow
-          [:div (sx :stack-xs)
-           [:div (sx :strong-sm) "Week of " (ch/fmt-date selected)]
-           [:div (sx :muted)
-            [:span (sx :readout) (fmt (or done 0))] " done"
-            (when (pos? (or asked 0)) [:span " of " [:span (sx :readout) (fmt asked)] " planned"])
-            (when (pos? (or planned 0)) [:span " · " (fmt planned) " still to do"])]
-           (when change
-             [:div (sx :muted) "New plan: " (str/join " + " (:lifts change))])]
-          (ch/work-chart weeks changes today selected
-                         {:fmt  (if (= metric :kg) ch/fmt-tonnes str)
-                          :aria (str (case metric :kg "kg moved" :min "Minutes" :reps (str fam-name " reps"))
-                                     " per week, done and planned, across every plan")})
-          [:div (sx :legend)
-           [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-done)]"]})] "Done"]
-           [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-planned)]"]})] "Still to do"]
-           [:span (sx :inline) [:span (sx :legend-line)] "Plan"]
-           [:span (sx :inline) [:span (sx :legend-rule {:class ["border-dashed" "border-foreground"]})] "New plan"]
-           [:span (sx :inline) [:span (sx :legend-rule {:class ["border-ring"]})] "Today"]])))))
-
-(defn- monday-of [date] (e/day->date (e/week-start (e/date->day date))))
-
-(defn- sessions-carousel
-  "This plan's sessions one week at a time: on top, its work per calendar
-  week (the same chart as Progress › Charts); under it, ‹ › step through
-  the plan's weeks, opening on this week. Tapping a bar opens the week
-  whose first session falls in it."
-  [state cyc sched cur today weeks]
-  (let [ws       (mapv key weeks)
-        picked   (:plan/week state)
-        w        (or (some #{picked} ws) (some #{cur} ws) (first ws))
-        i        (.indexOf (to-array ws) w)
-        sessions (val (nth weeks i))
-        ;; chart weeks are calendar weeks; each plan week sits in its first session's
-        to-week  (into {} (for [[wk ss] (rseq weeks)] [(monday-of (:date (first ss))) wk]))
-        step     (fn [d label aria]
-                   (let [to (get ws (+ i d))]
-                     (ui/button {:variant :outline :size :icon :aria-label aria :disabled (nil? to)
-                                 :on {:click [[:plan/week to]]}} label)))]
-    (list
-     (ui/card {:replicant/key "chart"}
-       (ui/card-content (sx :stack-sm)
-         [:div (sx :muted-xs) "kg moved per week in this plan · tap a week to open it"]
-         (ch/work-chart (let [from (monday-of (:date (first sched)))
-                              to   (monday-of (:date (peek sched)))]
-                          (filterv #(<= (compare from (:start %)) 0 (compare to (:start %)))
-                                   (e/work-weeks m/exercises (:athlete state) today)))
-                        [] today
-                        (monday-of (:date (first sessions)))
-                        {:fmt ch/fmt-tonnes :aria "kg moved per week in this plan, done and planned"
-                         :select (fn [start] (when-let [wk (to-week start)] [[:plan/week wk]]))})))
-     (ui/card {:replicant/key "week" :emphasis (if (= w cur) :ring :none)}
-       (ui/card-header {}
-         [:div (sx :between)
-          (step -1 "‹" "Previous week")
-          [:div (sx [:text-center] {:aria-live "polite"})
-           (ui/card-title {} "Week " w)
-           [:div (sx :muted-xs) (ch/fmt-date (:date (first sessions)))
-            (when (= w cur) " · this week")]]
-          (step 1 "›" "Next week")])
-       (ui/card-content (sx :stack-sm)
-         (for [s sessions] (session-row cyc today s))))
-     [:p (sx :muted-xs {:replicant/key "intro"})
-      "Dates follow your training days. Logged lifts show their result; "
-      "the rest assume Done, and a Partial lift pushes them back."])))
-
-(defn section
-  "The section of `tab`'s page on screen: the one picked, else the first.
-  The plan editor always shows on Plan's first section."
-  [state tab]
-  (let [ks (map first (voc/page-sections tab))
-        k  (get-in state [:section tab])]
-    (cond (and (= tab :plan) (:plan/draft state)) (first ks)
-          (some #{k} ks)                          k
-          :else                                   (first ks))))
-
-(defn- section-bar
-  "Under a page title: the page's sections, one on screen at a time, so the
-  page itself rarely scrolls. The tab bar picks pages; this picks within one."
-  [state tab]
-  (let [cur (section state tab)]
-    [:div (sx :sections {:role "group" :aria-label "Sections"})
-     (for [[k label] (voc/page-sections tab)]
-       [:button (sx [:seg-btn :section-btn (when (= k cur) :seg-on)]
-                    {:type "button" :replicant/key (name k) :aria-pressed (= k cur)
-                     :on {:click [[:section tab k]]}})
-        label])]))
-
-(defn plan-view [state]
-  (let [cyc        (cycle* state)
-        today      (today-date state)
-        sched      (schedule* state)
-        cur        (:week (e/progress sched))
-        weeks      (vec (sort-by key (group-by :week sched)))]
-    [:div (sx :stack)
-     [:h2 (sx :h2) "Plan"]
-     (section-bar state :plan)
-     (case (section state :plan)
-       :plan     (if (:plan/draft state)
-                   (plan-editor state)
-                   (current-plan-card (first (e/plan-timeline m/exercises (:athlete state) today))))
-       :past     (plan-history state)
-       :sessions (if (seq weeks)
-                   (sessions-carousel state cyc sched cur today weeks)
-                   [:p (sx :muted) "This cycle's plan is finished. See Today to move up a bell."]))]))
+(defn monday-of
+  "The Monday on or before `date`: the key of the week it falls in."
+  [date]
+  (e/day->date (e/week-start (e/date->day date))))
 
 ;; --- Log ---------------------------------------------------------------------
 
@@ -1196,27 +959,146 @@
    [:div (sx :tile-value) value]
    (when sub [:div (sx :muted-xs) sub])])
 
-(defn- stat-tiles [sched log cyc]
-  (let [{:keys [done total week weeks finish]} (e/progress sched)
-        ;; finish if nothing had slipped: the cycle planned from its first session
-        planned (when-let [d (:log/date (first log))]
-                  (:date (peek (e/schedule cyc m/exercises [] d))))
-        slip    (when (and planned finish) (- (e/date->day finish) (e/date->day planned)))]
-    [:div (sx :tiles)
-     (stat-tile "Week" (str week " of " weeks) nil)
-     (stat-tile "Sessions" (str done " of " total) nil)
-     (stat-tile "Finish" (if finish (ch/fmt-date finish) "—")
-                (cond (nil? slip)  "If every lift is Done"
-                      (pos? slip)  (str slip " day" (when (> slip 1) "s") " later than planned")
-                      :else        "On schedule"))]))
+;; --- Weeks: the plan, its weeks and every earlier plan on one timeline ------
 
-(defn- cal-cell [by-date today selected date]
+(defn- plans*
+  "Every plan, newest first, with its sessions on dates: the current one in
+  full (logged and still to come), each earlier one as it was logged.
+  :from is the plan's first day, for finding which plan a week belongs to."
+  [state]
+  (let [today   (today-date state)
+        athlete (:athlete state)
+        past    (vec (reverse (:athlete/history athlete)))
+        sched   (schedule* state)]
+    (vec (map-indexed
+          (fn [i row]
+            (let [{:keys [cycle log]} (if (zero? i)
+                                        {:cycle (cycle* state) :log (log* state)}
+                                        (nth past (dec i)))
+                  sessions (if (zero? i)
+                             sched
+                             (filterv (complement :projected?)
+                                      (e/schedule cycle m/exercises log (or (:ended row) today))))]
+              (assoc row :cycle cycle :log log :sessions sessions
+                     :from (or (:started row) (:date (first sessions))))))
+          (e/plan-timeline m/exercises athlete today)))))
+
+(defn- add-days [date n] (e/day->date (+ n (e/date->day date))))
+
+(defn- in-week? [monday date]
+  (<= 0 (- (e/date->day date) (e/date->day monday)) 6))
+
+(defn- plan-of
+  "The plan a week belongs to: the newest one started by its Sunday."
+  [plans monday]
+  (let [sun (add-days monday 6)]
+    (or (some #(when (and (:from %) (<= (compare (:from %) sun) 0)) %) plans)
+        (peek plans))))
+
+(defn- next-session
+  "The session Today shows: the first not logged, or half logged. A Partial
+  one is finished, not next."
+  [sched]
+  (first (filter #(#{:planned :open} (ch/session-status %)) sched)))
+
+(defn- plan-days [setup]
+  (let [ds (set (mapcat :setup/days (:setup/groups setup)))]
+    (str/join " · " (map short-day (filter ds e/weekday-order)))))
+
+(defn- date-range [a b]
+  (if (= a b) (ch/fmt-date a) (str (ch/fmt-date a) " – " (ch/fmt-date b))))
+
+(defn- day-month
+  "\"7 Dec\": a tile's date, with its weekday under it."
+  [date]
+  (subs (ch/fmt-date date) 4))
+
+(defn- weekday-short [date] (subs (ch/fmt-date date) 0 3))
+
+(defn- lift-chips
+  "Each lift of a plan with its LIGHT and HEAVY bell. On the current plan
+  a chip opens Change plan on that lift."
+  [setup current?]
+  [:div (sx :lift-chips)
+   (for [[g {:setup/keys [lifts]}] (map-indexed vector (:setup/groups setup))
+         [i {:lift/keys [exercise light-kg heavy-kg]}] (map-indexed vector lifts)
+         :let [fam   (get-in m/exercises [exercise :exercise/family])
+               label (get-in m/family-index [fam :family/name] (ex-name* exercise))
+               body  (list (fam-icon fam) [:span label]
+                       [:span (sx [:rbadge :rbadge-light]) "L"] [:span (sx :num) light-kg]
+                       [:span (sx [:rbadge :rbadge-heavy]) "H"] [:span (sx :num) heavy-kg])]]
+     (if current?
+       [:button (sx [:lift-chip :lift-chip-tap]
+                    {:type "button" :replicant/key (str g "-" i)
+                     :aria-label (str (ex-name* exercise) ": light " light-kg " kg, heavy " heavy-kg " kg. Change")
+                     :on {:click [[:plan/edit] [:plan/open [:lift g i]]]}})
+        body]
+       [:span (sx :lift-chip {:replicant/key (str g "-" i)}) body]))])
+
+(defn- plan-head
+  "The plan of the selected week, in two lines and its lifts: the current
+  one with Change plan, or an earlier one with a way back to this week."
+  [{:keys [setup started ended reason current? from sessions]} sched this-monday]
+  (let [{:keys [week weeks]} (e/progress sched)]
+    [:div (sx [:panel :panel-plain :stack-tight])
+     [:div (sx :between)
+      (if current?
+        [:div (sx :grow)
+         [:div (sx :strong-sm) (plan-days setup) (when (seq sched) (str " · week " week " of " weeks))]
+         [:div (sx :muted-xs) (if started (str "Plan since " (ch/fmt-date started)) "Starts with your first logged lift")]]
+        [:div (sx :grow)
+         [:div (sx :strong-sm) "Past plan · " (date-range from (or ended (:date (peek sessions)) from))]
+         [:div (sx :muted-xs) (plan-days setup)
+          (case reason :changed " · ended: plan changed" :completed " · ended: cycle complete" "")]])
+      (if current?
+        (ui/button {:variant :outline :size :sm :on {:click [[:plan/edit]]}} "Change plan")
+        (ui/button {:variant :outline :size :sm :on {:click [[:week/select this-monday]]}} "This week"))]
+     (lift-chips setup current?)]))
+
+(defn- done-vs-plan [cycle log]
+  (let [rows  (e/plan-vs-done m/exercises cycle log)
+        asked (reduce + (map :planned-kg rows))
+        done  (reduce + (map :done-kg rows))]
+    (if (pos? asked) (str (js/Math.round (* 100 (/ done asked))) "%") "—")))
+
+(defn- tiles
+  "Three numbers for the selected week's plan. The current one: what's
+  next, the projected finish, done vs plan. An earlier one: how long it
+  ran, its sessions, done vs plan."
+  [{:keys [cycle log sessions current? from ended]} today]
+  (if current?
+    (let [{:keys [done total finish]} (e/progress sessions)
+          nxt     (next-session sessions)
+          ;; finish if nothing had slipped: the cycle planned from its first session
+          planned (when-let [d (:log/date (first log))]
+                    (:date (peek (e/schedule cycle m/exercises [] d))))
+          slip    (when (and planned finish) (- (e/date->day finish) (e/date->day planned)))]
+      [:div (sx :tiles)
+       (stat-tile "Next" (if nxt (day-month (:date nxt)) "—")
+                  (cond (nil? nxt)              "Cycle done: see Today"
+                        (= today (:date nxt))   (str "Today · Day " (:day nxt))
+                        :else                   (str (weekday-short (:date nxt)) " · Day " (:day nxt))))
+       (stat-tile "Finish" (if finish (day-month finish) "—")
+                  (str (some-> finish weekday-short (str " · "))
+                       (cond (nil? slip) "if every lift is Done"
+                             (pos? slip) (str slip " day" (when (> slip 1) "s") " late")
+                             :else       "on schedule")))
+       (stat-tile "Done vs plan" (done-vs-plan cycle log)
+                  (str done " of " total " sessions, this plan"))])
+    (let [end      (or ended (:date (peek sessions)) from)
+          weeks    (inc (quot (- (e/week-start (e/date->day end)) (e/week-start (e/date->day from))) 7))
+          partials (count (filter #(= :partial (ch/session-status %)) sessions))]
+      [:div (sx :tiles)
+       (stat-tile "Ran" (str weeks (if (= 1 weeks) " week" " weeks")) (date-range from end))
+       (stat-tile "Sessions" (str (count sessions))
+                  (if (pos? partials) (str partials " Partial") "all Done"))
+       (stat-tile "Done vs plan" (done-vs-plan cycle log) "that plan")])))
+
+(defn- cal-cell [by-date today date]
   (let [s      (by-date date)
         status (some-> s ch/session-status)
         day    (subs (or date "") 8)
-        flags  (cond-> []
-                 (= date today)    (conj :cal-today)
-                 (= date selected) (conj :cal-selected))]
+        flags  (cond-> [] (= date today) (conj :cal-today))]
     (cond
       (nil? date) [:div]
       (nil? s)    [:div (sx (into [:cal-cell :cal-empty] flags)) (str (parse-long day))]
@@ -1224,142 +1106,197 @@
       [:button (sx (into [:cal-cell] flags)
                    {:class (get-in cal-status [status :class])
                     :aria-label (str (ch/fmt-date date) ", Day " (:day s) ", "
-                                     (get-in cal-status [status :label]))
-                    :aria-pressed (str (= date selected))
-                    :on {:click [[:cal/select date]]}})
+                                     (get-in cal-status [status :label]) ". Show its week")
+                    :on {:click [[:week/select date]]}})
        [:span (str (parse-long day))]
        [:span (sx :cal-mark) (get-in cal-status [status :mark])]])))
 
 (defn- calendar
-  "The plan's months, one at a time: ‹ › step through them. Opens on the
-  month picked last, else the selected day's, else the first."
-  [sched today selected picked]
-  (let [by-date (into {} (map (juxt :date identity)) sched)
-        yms     (ch/months (:date (first sched)) (:date (peek sched)))
-        ym      (or (some #{picked} yms) (some #{(some-> selected (subs 0 7))} yms) (first yms))
+  "Every plan's sessions by month, one month at a time: ‹ › step through
+  them. A dashed rule marks where a new plan took over; the selected week
+  is shaded. Tapping a day selects its week."
+  [plans changes today monday picked]
+  (let [;; oldest plan first, so the newer one wins a shared day
+        by-date (into {} (for [p (rseq plans) s (:sessions p)] [(:date s) s]))
+        dates   (sort (keys by-date))
+        yms     (if (seq dates) (ch/months (first dates) (last dates)) [(subs today 0 7)])
+        ym      (or (some #{picked} yms) (some #{(subs monday 0 7)} yms)
+                    (some #{(subs (add-days monday 6) 0 7)} yms) (some #{(subs today 0 7)} yms) (peek yms))
         i       (.indexOf (to-array yms) ym)
         step    (fn [d label aria]
                   (let [to (get yms (+ i d))]
                     (ui/button {:variant :outline :size :icon :aria-label aria :disabled (nil? to)
                                 :on {:click [[:cal/month to]]}} label)))]
-    (ui/card {}
-      (ui/card-content (sx :stack)
-        [:div (sx :stack-tight)
-         [:div (sx :between)
-          (step -1 "‹" "Previous month")
-          [:div (sx [:strong-sm :text-center] {:aria-live "polite"})
-           (ch/month-title ym)
-           [:div (sx :muted-xs) (inc i) " of " (count yms)]]
-          (step 1 "›" "Next month")]
-         [:div (sx :cal-grid)
-          (for [d e/weekday-order]
-            [:div (sx :cal-head {:replicant/key (name d)}) (subs (ch/weekday-short d) 0 2)])
-          (for [[i date] (map-indexed vector (apply concat (ch/month-weeks ym)))]
-            [:div {:replicant/key (str ym "-" i)} (cal-cell by-date today selected date)])]]
-        [:div (sx :legend)
-         (for [k cal-legend-order :let [{:keys [mark label class]} (cal-status k)]]
-           [:span (sx :inline {:replicant/key (name k)})
-            [:span (sx :legend-key {:class class}) mark] label])
-         [:span (sx :inline) [:span (sx [:legend-key :cal-today])] "Today"]]))))
+    [:div (sx :stack-tight)
+     [:div (sx :between)
+      (step -1 "‹" "Previous month")
+      [:div (sx [:strong-sm :text-center] {:aria-live "polite"})
+       (ch/month-title ym)
+       [:div (sx :muted-xs) "tap a day to pick its week"]]
+      (step 1 "›" "Next month")]
+     [:div (sx :cal-grid)
+      (for [d e/weekday-order]
+        [:div (sx :cal-head {:replicant/key (name d)}) (subs (ch/weekday-short d) 0 2)])
+      (for [[r row] (map-indexed vector (ch/month-weeks ym))
+            :let [change (some (fn [c] (when (some #{(:date c)} row) c)) changes)]]
+        (list
+         (for [[j date] (map-indexed vector row)]
+           [:div (sx (when (and date (in-week? monday date)) :cal-week) {:replicant/key (str ym "-" r "-" j)})
+            (cal-cell by-date today date)])
+         (when change
+           [:div (sx :cal-rule {:replicant/key (str ym "-rule-" r)})
+            "New plan · " (str/join " + " (:lifts change))])))]
+     [:div (sx :legend)
+      (for [k cal-legend-order :let [{:keys [mark label class]} (cal-status k)]]
+        [:span (sx :inline {:replicant/key (name k)})
+         [:span (sx :legend-key {:class class}) mark] label])
+      [:span (sx :inline) [:span (sx [:legend-key :cal-today])] "Today"]]]))
 
-(defn- selected-session
-  "The session of the day outlined on the calendar: the one tapped, else
-  the next to do. Its title says which, so it reads as the calendar's."
-  [cyc today s picked?]
-  (when s
-    (ui/card {}
-      (ui/card-header {}
-        (ui/card-title {} (ch/fmt-date (:date s))
-                       (cond (= today (:date s)) " · today"
-                             picked?             " · picked on the calendar"
-                             :else               " · next session"))
-        (ui/card-description {} "Week " (:week s) (when (:projected? s) " · planned")
-                             " · tap another day to see its lifts"))
-      (ui/card-content (sx :stack-sm)
-        (session-row cyc today s)))))
+(defn- chart-card
+  "One card for every week of every plan: the work chart, or the month
+  calendar in its place. Both pick the selected week."
+  [state plans changes today monday]
+  (let [athlete  (:athlete state)
+        metric   (:work/metric state :kg)
+        view     (:week/view state :chart)
+        fams     (plan-families state)
+        fam      (or (some #{(:work/family state)} fams) (first fams))
+        fam-name (get-in m/family-index [fam :family/name])
+        weeks    (case metric
+                   :kg   (e/work-weeks m/exercises athlete today)
+                   :min  (e/minute-weeks m/exercises athlete today)
+                   :reps (e/rep-weeks m/exercises athlete today fam))
+        fmt      (case metric
+                   :kg   fmt-kg
+                   :min  #(str (.toLocaleString % "en-GB") " min")
+                   :reps #(str (.toLocaleString % "en-GB") " reps"))
+        {:keys [done planned asked]} (some #(when (= monday (:start %)) %) weeks)
+        change   (some #(when (in-week? monday (:date %)) %) changes)
+        other    (some (fn [[k label]] (when (not= k view) [k label])) voc/week-views)]
+    [:div (sx [:panel :panel-plain :stack-tight])
+     [:div (sx :inline)
+      (if (= view :chart)
+        [:div (sx [:seg :grow] {:role "group" :aria-label "Measure"})
+         (for [[k label] voc/measures]
+           [:button (sx [:seg-btn (when (= k metric) :seg-on)]
+                        {:type "button" :replicant/key (name k) :aria-pressed (= k metric)
+                         :on {:click [[:work/metric k]]}})
+            label])]
+        [:div (sx [:grow :strong-sm]) "Every plan, by month"])
+      (ui/button {:variant :outline :size :sm :on {:click [[:week/view (first other)]]}}
+                 (if (= :month (first other)) "▦ " "▮ ") (second other))]
+     (if (= view :month)
+       (calendar plans changes today monday (:cal/month state))
+       (list
+        (when (and (= metric :reps) (> (count fams) 1))
+          [:div (sx :pick-row {:role "group" :aria-label "Lift" :replicant/key "fams"})
+           (for [f fams]
+             (tap {:key f :on? (= f fam) :label (list (fam-icon f) (get-in m/family-index [f :family/name]))}
+                  [[:work/family f]]))])
+        ;; readout for the selected week: values lead, labels follow
+        [:div (sx :muted {:replicant/key "readout" :aria-live "polite"})
+         [:span (sx :readout) (fmt (or done 0))] " done"
+         (when (pos? (or asked 0)) [:span " of " [:span (sx :readout) (fmt asked)] " planned"])
+         (when (pos? (or planned 0)) [:span " · " (fmt planned) " to do"])
+         (when change [:span " · New plan: " (str/join " + " (:lifts change))])]
+        (if (seq weeks)
+          (ch/work-chart weeks changes today monday
+                         {:fmt    (if (= metric :kg) ch/fmt-tonnes str)
+                          :aria   (str (case metric :kg "kg moved" :min "Minutes" :reps (str fam-name " reps"))
+                                       " per week, done and planned, across every plan. Tap a week to show it")
+                          :select (fn [start] [[:week/select start]])})
+          [:p (sx :muted {:replicant/key "empty"}) "Nothing to chart yet. Plan your lifts, then log one."])
+        [:div (sx :legend {:replicant/key "legend"})
+         [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-done)]"]})] "Done"]
+         [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-planned)]"]})] "To do"]
+         [:span (sx :inline) [:span (sx :legend-line)] "Plan"]
+         [:span (sx :inline) [:span (sx :legend-rule {:class ["border-dashed" "border-foreground"]})] "New plan"]
+         [:span (sx :inline) [:span (sx :legend-rule {:class ["border-ring"]})] "Today"]]))]))
 
-(defn- log-row
-  "One logged lift of an earlier plan, as done; the plan's word when it differed."
-  [cyc i {:log/keys [date session track rx outcome sets note effort actual]}]
-  (let [t (e/track cyc track) did (did-rx rx actual)]
-    [:div (sx :log-row {:replicant/key (str "l" date "-" i)})
-     [:div (sx [:stack-xs :grow])
-      [:div (sx :strong-sm) (lift-icon (:rx/exercise did)) (:exercise/name (m/exercises (:rx/exercise did))) " · " (e/fmt-rx did)
-       (when sets (str " · " (sets-label sets)))]
-      [:div (sx :muted-xs) (ch/fmt-date date) " · session " (inc session)
-       (when t (str " · " (name (:track/role t)))) " · earlier plan"]
-      (plan-line rx actual)
-      (note-line note effort)]
-     (outcome-badge outcome)]))
+(defn- rel-week [this monday]
+  (let [k (quot (- (e/date->day monday) (e/date->day this)) 7)]
+    (case k
+      0  "This week"
+      -1 "Last week"
+      1  "Next week"
+      (if (neg? k) (str (- k) " weeks ago") (str "In " k " weeks")))))
 
 (defn- week-card
-  "The week picked on the chart, lift by lift: this plan's sessions in it as
-  done or still planned, and lifts an earlier plan logged that week. This is
-  where the history is read: one week at a time, from the chart."
-  [state]
-  (let [today  (today-date state)
-        start  (or (:work/week state) (e/day->date (e/week-start (e/date->day today))))
-        d0     (e/date->day start)
-        in?    #(<= d0 (e/date->day %) (+ d0 6))
-        cyc    (cycle* state)
-        sesh   (filter #(in? (:date %)) (schedule* state))
-        older  (for [{:keys [cycle log]} (:athlete/history (:athlete state))
-                     [i en] (map-indexed vector log) :when (in? (:log/date en))]
-                 [cycle i en])
-        log    (log* state)]
-    (ui/card {}
-      (ui/card-header {}
-        (ui/card-title {} "Lifts")
-        (ui/card-description {} "Week of " (ch/fmt-date start) " · tap the chart for another week"))
-      (ui/card-content (sx :stack-sm)
-        (if (and (empty? sesh) (empty? older))
-          [:p (sx :muted) "No lifts this week."]
-          (list (for [[c i en] older] (log-row c i en))
-                (for [s sesh] (session-row cyc today s))))
-        (when (seq log)
-          [:div {:replicant/key "remove"}
-           (ui/button {:variant :outline :size :sm :on {:click [[:remove-last]]}} "Remove last entry")])))))
+  "The selected week, Monday to Sunday: each session of any plan in it,
+  logged ones with their results, the rest as planned. ‹ › step a week."
+  [plans plan starts this-monday monday today nxt]
+  (let [sunday (add-days monday 6)
+        rows   (sort-by (comp :date second)
+                        (for [p (rseq plans) s (:sessions p) :when (in-week? monday (:date s))]
+                          [(:cycle p) s]))
+        pweeks (distinct (for [s (:sessions plan) :when (in-week? monday (:date s))] (:week s)))
+        total  (when (:current? plan) (:weeks (e/progress (:sessions plan))))
+        effort (e/effort-avg (vec (for [p plans en (:log p) :when (in-week? monday (:log/date en))] en)))
+        prev   (last (filter #(neg? (compare % monday)) starts))
+        nxt-wk (first (filter #(pos? (compare % monday)) starts))
+        step   (fn [to label aria]
+                 (ui/button {:variant :outline :size :icon :aria-label aria :disabled (nil? to)
+                             :on {:click [[:week/select to]]}} label))]
+    [:div (sx [:panel (if (= monday this-monday) :panel-ring :panel-plain) :stack-tight])
+     [:div (sx :between)
+      (step prev "‹" "Previous week")
+      [:div (sx [:text-center :grow] {:aria-live "polite"})
+       [:div (sx :strong-sm) (ch/fmt-date monday) " – " (ch/fmt-date sunday)]
+       [:div (sx :muted-xs)
+        (rel-week this-monday monday)
+        (when (seq pweeks)
+          (str " · " (if (next pweeks) (str "weeks " (first pweeks) "–" (last pweeks)) (str "week " (first pweeks)))
+               (when total (str " of " total))))
+        (when effort (str " · effort " effort))]]
+      (step nxt-wk "›" "Next week")]
+     (if (seq rows)
+       (for [[cyc s] rows]
+         [:div (sx :week-session {:replicant/key (str (:date s) "-" (:session s))})
+          (session-row cyc today s (:date nxt))])
+       [:p (sx :muted) "No sessions this week."])
+     (when (and nxt (= monday this-monday) (not (in-week? monday (:date nxt))))
+       [:p (sx :muted-xs) "Next: " (ch/fmt-date (:date nxt)) " · Day " (:day nxt) ", the session Today shows."])]))
 
-(defn- results-tiles
-  "This plan so far, in three numbers: work done against what the logged
-  sessions asked, mean effort, and lifts done another way than planned."
-  [state]
-  (let [log  (log* state)
-        rows (e/plan-vs-done m/exercises (cycle* state) log)
-        asked (reduce + (map :planned-kg rows))
-        done  (reduce + (map :done-kg rows))
-        changed (reduce + (map :changed rows))
-        rated (count (keep :log/effort log))]
-    (when (seq log)
-      [:div (sx :tiles)
-       (stat-tile "Done vs plan" (if (pos? asked) (str (js/Math.round (* 100 (/ done asked))) "%") "—")
-                  (str (fmt-kg done) " of " (fmt-kg asked)))
-       (stat-tile "Effort" (or (some-> (e/effort-avg log) str) "—")
-                  (if (pos? rated) (str "mean of " rated " rated") "Rate lifts on Today"))
-       (stat-tile "Changed" (str changed) (if (= 1 changed) "lift off-plan" "lifts off-plan"))])))
+(defn- earlier-plans
+  "Every plan before this one, newest first: Show jumps to its last week."
+  [plans]
+  (when (> (count plans) 1)
+    [:div (sx [:panel :panel-plain :stack-tight])
+     [:h3 (sx :h3) "Earlier plans"]
+     (for [[i {:keys [setup from ended sessions]}] (map-indexed vector (rest plans))
+           :let [end (or ended (:date (peek sessions)) from)]]
+       [:div (sx :between {:replicant/key (str "p" i)})
+        [:div (sx :grow)
+         [:div (sx :strong-sm) (date-range from end)]
+         [:div (sx :muted-xs)
+          (str/join " + " (map (comp ex-name* :lift/exercise) (e/setup-lifts setup)))
+          " · " (count sessions) (if (= 1 (count sessions)) " session" " sessions")]]
+        (ui/button {:variant :outline :size :sm :on {:click [[:plan/cancel] [:week/select end]]}} "Show")])]))
 
-(defn progress-view [state]
-  (let [cyc      (cycle* state)
-        log      (log* state)
-        today    (today-date state)
-        sched    (schedule* state)
-        ;; the session Today shows: a Partial one is finished, not next
-        next-s   (first (filter #(#{:planned :open} (ch/session-status %)) sched))
-        selected (or (:cal/selected state) (:date next-s))]
-    [:div (sx :stack)
-     [:h2 (sx :h2) "Progress"]
-     (section-bar state :log)
-     (case (section state :log)
-       :calendar (if (empty? sched)
-                   [:p (sx :muted) "This cycle is finished. See Today to move up a bell."]
-                   (list
-                    (stat-tiles sched log cyc)
-                    (calendar sched today selected (:cal/month state))
-                    (selected-session cyc today (some #(when (= selected (:date %)) %) sched)
-                                      (some? (:cal/selected state)))))
-       :results  (or (when-let [card (work-card state)]
-                       (list card (results-tiles state) (week-card state)))
-                     [:p (sx :muted) "Nothing to show yet. Plan your lifts, then log one."]))]))
+(defn weeks-view
+  "Plan and progress on one timeline. The plan of the selected week on top,
+  three numbers, the work chart (or month calendar) across every plan, then
+  the selected week's sessions. One selected week drives them all; it opens
+  on this week. Change plan replaces them with the editor."
+  [state]
+  (let [today       (today-date state)
+        plans       (plans* state)
+        this-monday (monday-of today)
+        monday      (or (some-> (:week/selected state) monday-of) this-monday)
+        plan        (plan-of plans monday)
+        cur         (first plans)
+        sched       (:sessions cur)
+        changes     (e/plan-changes m/exercises (:athlete state) today)
+        starts      (mapv :start (e/work-weeks m/exercises (:athlete state) today))]
+    (if (:plan/draft state)
+      [:div (sx :stack)
+       (plan-editor state)
+       (earlier-plans plans)]
+      [:div (sx :stack-sm)
+       (plan-head plan sched this-monday)
+       (tiles plan today)
+       (chart-card state plans changes today monday)
+       (week-card plans plan starts this-monday monday today (next-session sched))])))
 
 ;; --- Settings ----------------------------------------------------------------
 
@@ -1369,7 +1306,7 @@
     (ui/card {}
       (ui/card-header {}
         (ui/card-title {} "Bells")
-        (ui/card-description {} "The plan editor offers these. Which bell each lift uses is set on the Plan tab."))
+        (ui/card-description {} "The plan editor offers these. Which bell each lift uses is set in Change plan, on the Weeks tab."))
       (ui/card-content (sx :content-gap)
         (ui/label {} "Bells you own (kg, comma separated)"
           (ui/input {:type "text" :inputmode "decimal" :replicant/key (str "bells-" rev)
@@ -1377,7 +1314,7 @@
                      :aria-invalid (some? (get-in state [:errors :bells]))
                      :on {:change [[:set-bells :event/target.value]]}}))
         (field-error state :bells)
-        (ui/button {:variant :outline :on {:click [[:tab :plan] [:plan/edit]]}} "Change plan")))))
+        (ui/button {:variant :outline :on {:click [[:tab :weeks] [:plan/edit]]}} "Change plan")))))
 
 (defn- schedule-card [state]
   (let [cycle (cycle* state)
@@ -1528,8 +1465,7 @@
                 "?")]]
    (case (:tab state)
      :today    (today-view state)
-     :plan     (plan-view state)
-     :log      (progress-view state)
+     :weeks    (weeks-view state)
      :settings (settings-view state)
      :guide    (guide-view state))
    (toast-view state)

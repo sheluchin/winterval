@@ -13,7 +13,12 @@
 
 (def tabs
   "[key label keyboard-key] for the tab bar, in order."
-  [[:today "Today" "1"] [:plan "Plan" "2"] [:log "Progress" "3"] [:settings "Settings" "4"]])
+  [[:today "Today" "1"] [:weeks "Weeks" "2"] [:settings "Settings" "3"]])
+
+(def tab-aliases
+  "Old tab names that still open a screen: ?tab= links, home-screen
+  shortcuts and buttons saved before Plan and Progress became Weeks."
+  {:plan :weeks :log :weeks})
 
 (def weekdays
   "[key name] Monday first: the plan editor, Today and the engine's messages."
@@ -29,11 +34,14 @@
   "[key label] for Settings' theme choice; the guide names each."
   [[:dark "Dark"] [:light "Light"] [:auto "Match phone"]])
 
-(def page-sections
-  "Tabs whose page is split into sections, shown one at a time under the
-  page title: [key label] in order, the first shown by default."
-  {:plan [[:plan "Plan"] [:sessions "Sessions"] [:past "Past plans"]]
-   :log  [[:calendar "Calendar"] [:results "Results"]]})
+(def week-views
+  "[key label] for the Weeks chart card: the work chart, or the month
+  calendar in its place."
+  [[:chart "Chart"] [:month "Month"]])
+
+(def measures
+  "[key label] for what the Weeks chart measures per week."
+  [[:kg "Weight"] [:min "Minutes"] [:reps "Reps"]])
 
 (def screens
   "Every screen ?tab= can open: the tabs plus the guide."
@@ -50,7 +58,7 @@
 
 (def shortcuts
   "[keys what] for the keyboard; the guide and Settings list these."
-  [["1–4" "Switch tab"]
+  [["1–3" "Switch tab"]
    ["?" "Open this guide"]
    ["Space" "Start timer / finish a set"]
    ["d" "Log the next lift Done"]

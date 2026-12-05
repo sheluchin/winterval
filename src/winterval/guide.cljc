@@ -27,19 +27,10 @@
   [:keyword => :string]
   (let [{:keys [mark label]} (v/cal-marks k)] (str mark " " label)))
 
-(>defn section-line
-  "The guide's line for a page split into sections, naming them as the
-  section bar does."
-  [tab]
-  [:keyword => :string]
-  (let [labels (map second (v/page-sections tab))]
-    (str "The row under the title shows one part of the page at a time: "
-         (str/join ", " (butlast labels)) " or " (last labels) ". Tap one to show it.")))
-
 (def quickstart
   "What the ? screen leads with: one short line per step, readable at a
   glance mid-workout. `sections` below is the full guide, folded under it."
-  ["First: Plan → Change plan. Pick lifts, bells, days."
+  ["First: Weeks → Change plan. Pick lifts, bells, days."
    "Today shows your next session, one lift per tab."
    "Tap Start timer. Ticks count you in; go on the beep."
    ;; non-breaking space: the mark never wraps away from its word
@@ -63,7 +54,7 @@
     :tab   :today
     :title (tab-label :today)
     :items ["Today shows one lift at a time, so it fits the screen: the tabs at the top switch lifts, and ✓ marks one logged. After Done, rate it or add a note, then tap Next for the next lift."
-            "A small figure of each lift marks it in the tabs, and wherever lifts are listed in Plan and Progress."
+            "A small figure of each lift marks it in the tabs, and wherever lifts are listed in Weeks."
             "Each lift's card has four corners that never move: bell top left, pace or rest top right, sets bottom left, reps bottom right. Tap (i) for how to do the lift and about how long it takes."
             "While the timer runs, its card fills the screen and nothing scrolls, so a stray touch can't move it. The top right corner counts down, the bottom left shows your set. Stop timer or Done closes it."
             "The plan is a guide. Tap the lift's name to do another variation today, or the Bell corner for another bell, before or after logging. A dot and the struck-through plan value show what changed."
@@ -77,40 +68,33 @@
             "The sets you log count in your history and charts. Tap the other button to take a tap back."
             "Missed a day? Nothing is skipped: the missed session waits on Today, marked with the day it was planned for, and the later sessions move with it."
             "Extra day? Today always shows the next session, with the day it was planned for. Log it today and the sessions after it move up."
-            "Each logged lift has a note field for anything worth remembering: grip, form, how it felt. It saves when you leave the field; clear it to remove the note. Notes show in Plan and History."
+            "Each logged lift has a note field for anything worth remembering: grip, form, how it felt. It saves when you leave the field; clear it to remove the note. Notes show in Weeks."
             (str (:label v/effort) ": tap 1 to 10 for how hard the lift felt, " (:low v/effort) " to " (:high v/effort)
-                 ". Tap your pick again to clear it. It shows with the note in Plan and History, and doesn't change your progression.")
+                 ". Tap your pick again to clear it. It shows with the note in Weeks, and doesn't change your progression.")
             "Logged a lift by mistake? Tap Undo on its card to reopen it."
             "After the last lift you get a summary of the session and the day of the next one."
             (str "Once you've logged something, Today reminds you to back up when there's no backup yet or the last one is "
                  v/backup-every-days " days old. Tap " (:button v/backup-nudge) " to save a file to Drive, email or the like.")]}
-   {:id    :plan
-    :tab   :plan
-    :title (tab-label :plan)
-    :items [(section-line :plan)
-            "Your plan shows your week, Monday to Sunday: the training day on each weekday, and each lift's bell, HEAVY or LIGHT. A training day's two weekdays swap HEAVY and LIGHT."
+   {:id    :weeks
+    :tab   :weeks
+    :title (tab-label :weeks)
+    :items ["Weeks shows your plan and every week of it, past and ahead, across every plan you've had. One week is picked: it opens on this week, and the chart, the month calendar and the week card all show that one."
+            "At the top: your training weekdays, the plan week you're in (as Today counts it), when the plan started, and each lift with its LIGHT (L) and HEAVY (H) bell. Tap Change plan, or a lift, to edit the plan."
+            "Three tiles: Next is the session Today shows. Finish is the projected last session, with how many days it has slipped. Done vs plan is kg done against what this plan's logged sessions asked."
+            "Work per week puts every plan on one chart: Weight (kg moved), Minutes (estimated from each lift's timing) or Reps of one lift, any variation. The line above it reads out the picked week."
+            "Blue is done, grey still to do, and the step line is what the plan asked, so a gap between bar and line is plan vs done. A dashed line marks each new plan, the amber line today. Tap a bar to pick its week."
+            (str "Month swaps the chart for a calendar of every plan's days: " (cal-term :done) ", " (cal-term :partial)
+                 " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
+                 " for what's ahead. Today has an amber ring.")
+            "In Month, a dashed rule marks where a new plan took over, and the picked week is shaded. ‹ and › change month; tap a day to pick its week. Chart switches back."
+            "Under the chart, the picked week's sessions: logged lifts with their result, note and difficulty, the rest as planned. Next marks the session Today shows. ‹ and › step a week back or ahead."
+            "Pick a week of an earlier plan (left of a New plan line) and the top and the tiles describe that plan: how long it ran, its sessions and done vs plan. This week brings you back."
+            "Sessions always run in order onto your training weekdays. Miss one and it waits; train on an extra day and the next session comes forward. Later ones assume Done, so a Partial lift or a missed day moves them back."
             "Change plan shows each training day as a card. Tap two weekday chips to put it on them; a chip with a small number belongs to that other day, and tapping it moves the weekday here."
             "Each lift row shows its bell on the A and B weekday, so you see HEAVY and LIGHT swap. Tap a lift to pick its exercise, variation and bells; + Add a lift and + Add training day add more."
             "Shape › starts from how many training days, lifts per day and which weekdays, keeping lifts you already picked. A plan with nothing logged opens there."
             "Above Save it says what saving does. Other weekdays, other bells, or a like-for-like variation (dead clean for clean) keep your progress; a different exercise starts a new plan today. Anything to fix is listed there too."
-            "Sessions always run in order onto your training weekdays. Miss one and it waits; train on an extra day and the next session comes forward, with the rest moving up behind it."
-            "Sessions shows one week of the plan at a time, opening on this week; ‹ and › step through the rest. Logged lifts show their result; the rest assume Done, so a Partial lift or a missed day moves later sessions back."
-            "Above it, a chart shows this plan's kg moved per week, blue done and grey planned. Tap a week's bar to open that week."
-            "Plan history keeps every earlier plan with its dates, lifts and logged lifts, newest first."]}
-   {:id    :progress
-    :tab   :log
-    :title (tab-label :log)
-    :items [(section-line :log)
-            "Calendar: the tiles show the week you're in, sessions done, and the projected finish date, with how many days it has slipped."
-            (str "The calendar marks each training day: " (cal-term :done) ", " (cal-term :partial)
-                 " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
-                 " for what's ahead. Today has an amber ring.")
-            "The outlined day's lifts show under the calendar: your next session, until you tap another day."
-            "The calendar shows one month at a time, opening on the selected day's; ‹ and › step to the plan's other months."
-            "Results: Work per week puts every plan on one chart: Weight (kg moved), Minutes (estimated from each lift's timing) or Reps of one lift, any variation."
-            "Blue is done, grey still to do, and the light step line is what the plan asked, so a gap between bar and line is plan vs done. A dashed line marks each new plan, the amber line today."
-            "Under it: done vs plan in kg for this plan so far, your mean effort rating, and how many lifts you did another way than planned."
-            "Tap a week on the chart to see its lifts below, as done; a dot and \"plan\" show what the plan said when it was different. The week stays picked when you switch measure."]}
+            "Under Change plan, Earlier plans lists every plan before this one with its dates, lifts and sessions, newest first. Show closes the editor on that plan's last week."]}
    {:id    :settings
     :tab   :settings
     :title (tab-label :settings)
