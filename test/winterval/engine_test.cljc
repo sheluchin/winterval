@@ -1055,3 +1055,25 @@
     (sut/plan-changes ex a2 "2026-11-23") => [{:date "2026-11-20" :lifts ["Snatch" "Goblet squat"]}]
     "is empty while there has only been one plan"
     (sut/plan-changes ex a1 "2026-11-16") => []))
+
+(specification {:covers {`winterval.engine/plan-for-week "46069d,8e055c"}} "plan-for-week"
+  (let [;; Sat 5 Dec: a plan run 23 Nov - 5 Dec, replaced today, nothing logged yet
+        fresh [{:started nil :ended nil}
+               {:started "2026-11-23" :ended "2026-12-05"}
+               {:started "2026-11-02" :ended "2026-11-22"}]
+        this  "2026-11-30"]
+    (assertions
+      "gives this week and every later one to the current plan, even with nothing logged in it"
+      (map #(sut/plan-for-week fresh this %) ["2026-11-30" "2026-12-07" "2027-01-04"]) => [0 0 0]
+      "gives an earlier week to the plan that was running then, by its own first log"
+      (map #(sut/plan-for-week fresh this %) ["2026-11-23" "2026-11-16" "2026-11-02"]) => [1 2 2]
+      "gives weeks before every plan to the oldest one"
+      (sut/plan-for-week fresh this "2026-10-05") => 2
+      "a current plan with nothing logged owns past weeks from the day it replaced the old one"
+      (sut/plan-for-week [{:started nil :ended nil} {:started "2026-11-02" :ended "2026-11-18"}]
+                         "2026-11-30" "2026-11-16") => 0
+      "a current plan with logs owns past weeks from its first log"
+      (map #(sut/plan-for-week [{:started "2026-11-24" :ended nil} {:started "2026-11-02" :ended "2026-11-22"}]
+                               this %) ["2026-11-23" "2026-11-16"]) => [0 1]
+      "with one plan, every week is its"
+      (sut/plan-for-week [{:started nil :ended nil}] this "2026-01-05") => 0)))

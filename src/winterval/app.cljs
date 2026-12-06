@@ -389,7 +389,19 @@
                 (toast "Undone." false))
             (toast state "Nothing to undo." false))
 
+    ;; Weeks' card for the week of the last logged lift: drops that entry. It
+    ;; survives a reload, where ↶ doesn't; ↶ or the toast's Undo takes it back.
+    :remove-last (if-let [entry (peek (v/log* state))]
+                   (-> state
+                       (update-in [:athlete :athlete/log] pop)
+                       (toast (str "Removed " (track-label (v/cycle* state) (:log/track entry))
+                                   " from " (:log/date entry) ".")))
+                   state)
+
     :toast/dismiss (dissoc state :toast)
+
+    ;; scrolls the week card into view: dispatch! does it after the render
+    :week/reveal state
 
     ;; view-only selections: not part of the athlete, so never an undo step.
     ;; the week Weeks shows, as its Monday: the chart, the month calendar and
@@ -627,8 +639,20 @@
                     (not (and adjusting (= adjusting (:adjusting before)))))
                (update :undo #(take undo-depth (cons (:athlete before) %))))))))
 
-(defn dispatch! [{:replicant/keys [dom-event]} actions]
-  (run-actions! (interpolate dom-event actions)))
+(defn dispatch!
+  "Runs a DOM event's actions. One with [:week/reveal] then scrolls the week
+  card into view, smoothly, once rendered, unless it already shows: off
+  screen is under the tab bar with less than about 6rem showing, or above
+  the top bar."
+  [{:replicant/keys [dom-event]} actions]
+  (run-actions! (interpolate dom-event actions))
+  (when (some #(= :week/reveal (first %)) actions)
+    (js/requestAnimationFrame
+     (fn []
+       (when-let [el (js/document.getElementById "week-card")]
+         (let [r (.getBoundingClientRect el)]
+           (when (or (> (.-top r) (- js/innerHeight 176)) (< (.-bottom r) 160))
+             (.scrollIntoView el #js {:behavior "smooth" :block "start"}))))))))
 
 ;; --- Keyboard shortcuts ------------------------------------------------------
 

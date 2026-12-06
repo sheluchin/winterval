@@ -75,13 +75,13 @@
     "shows whole tonnes from 10"
     (sut/fmt-tonnes 12400) => "12t"))
 
-(specification {:covers {`winterval.charts/work-chart "9fee4b,d8c6e9"
+(specification {:covers {`winterval.charts/work-chart "43e805,d8c6e9"
                          `winterval.charts/column-path "726384,310fde"}} "work-chart"
   (let [weeks   [{:start "2026-11-16" :done 1000 :planned 0}
                  {:start "2026-11-23" :done 500 :planned 500}
                  {:start "2026-11-30" :done 0 :planned 2000}]
         changes [{:date "2026-11-20" :lifts ["Snatch" "Goblet squat"]}]
-        kg      {:fmt sut/fmt-tonnes :aria "kg per week"}
+        kg      {:fmt sut/fmt-tonnes :aria "kg per week" :select (fn [s] [[:week/select s]])}
         svg     (sut/work-chart weeks changes "2026-11-24" "2026-11-23" kg)
         txt     (map last (nodes svg :text))
         lines   (nodes svg :line)]
@@ -91,11 +91,11 @@
       "formats the axis as asked: minutes or reps as plain numbers"
       (every? (set (map last (nodes (sut/work-chart weeks changes "2026-11-24" nil {:fmt str :aria "min"}) :text)))
               ["0" "1000" "2000"]) => true
-      "with :select, a week's tap runs the actions it gives, without hover; nil makes a week inert"
+      "a week's tap runs the actions :select gives, never on hover; nil from it makes that week inert"
       (let [svg2 (sut/work-chart weeks changes "2026-11-24" nil
-                                 {:fmt str :aria "a" :select #(when (= % "2026-11-23") [[:plan/week 2]])})
+                                 {:fmt str :aria "a" :select #(when (= % "2026-11-23") [[:week/select %]])})
             ons  (map #(:on (second %)) (filter #(= "transparent" (:fill (second %))) (nodes svg2 :rect)))]
-        (filter some? ons)) => [{:click [[:plan/week 2]]}]
+        (filter some? ons)) => [{:click [[:week/select "2026-11-23"]]}]
       "draws the plan as a step line, level across each week at what it asked, only when weeks carry it"
       (let [plan  (fn [asks] (some (fn [p] (when (= "plan" (:replicant/key (second p))) (:d (second p))))
                                    (nodes (sut/work-chart (mapv #(assoc %1 :asked %2) weeks asks) changes
@@ -121,8 +121,8 @@
       => (double (+ 32 (* (/ (- 320 32 6) 3) 4/7)))
       "marks today"
       (contains? (set txt) "Today") => true
-      "outlines the selected week, and every week selects itself on tap"
+      "outlines the selected week, and every week's tap runs what :select gives it"
       (keep #(get-in (second %) [:on :click]) (nodes svg :rect))
-      => [[[:work/select "2026-11-16"]] [[:work/select "2026-11-23"]] [[:work/select "2026-11-30"]]]
+      => [[[:week/select "2026-11-16"]] [[:week/select "2026-11-23"]] [[:week/select "2026-11-30"]]]
       "leaves out marks for dates outside the chart"
       (count (nodes (sut/work-chart weeks [{:date "2027-03-01" :lifts []}] "2027-03-01" nil kg) :line)) => 3)))

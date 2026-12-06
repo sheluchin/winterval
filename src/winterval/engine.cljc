@@ -999,3 +999,26 @@
                  (= :heavy (:track/role t))         :follows-light
                  same?                              :hold
                  :else                              :advance)}))
+
+;; --- Which plan a week belongs to --------------------------------------------
+
+(>defn plan-for-week
+  "Which plan the calendar week starting `monday` belongs to, as an index
+  into `rows`, plans newest first as plan-timeline gives them. The current
+  plan owns this week and every later one, and earlier weeks from its first
+  logged lift on, or from the day it replaced the plan before it while
+  nothing is logged. An earlier plan owns the weeks from its own first
+  logged lift up to the next plan's; the oldest plan, anything before."
+  [rows this-monday monday]
+  [[:vector [:map [:started [:maybe ::ms/date]] [:ended [:maybe ::ms/date]]]] ::ms/date ::ms/date
+   => nat-int?]
+  (let [sunday (day->date (+ 6 (date->day monday)))
+        from   (fn [i {:keys [started ended]}]
+                 (if (zero? i) (or started (:ended (get rows 1))) (or started ended)))]
+    (if (or (<= (count rows) 1) (not (neg? (compare monday this-monday))))
+      0
+      (or (first (keep-indexed (fn [i row]
+                                 (let [f (from i row)]
+                                   (when (and f (not (pos? (compare f sunday)))) i)))
+                               rows))
+          (dec (count rows))))))

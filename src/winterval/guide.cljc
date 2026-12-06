@@ -82,18 +82,18 @@
             "At the top: your training weekdays, the plan week you're in (as Today counts it), when the plan started, and each lift with its LIGHT (L) and HEAVY (H) bell. Tap Change plan, or a lift, to edit the plan."
             "Three tiles: Next is the session Today shows. Finish is the projected last session, with how many days it has slipped. Done vs plan is kg done against what this plan's logged sessions asked."
             "Work per week puts every plan on one chart: Weight (kg moved), Minutes (estimated from each lift's timing) or Reps of one lift, any variation. The line above it reads out the picked week."
-            "Blue is done, grey still to do, and the step line is what the plan asked, so a gap between bar and line is plan vs done. A dashed line marks each new plan, the amber line today. Tap a bar to pick its week."
+            "Blue is done, grey to do; the step line is what the plan asked, so a gap between bar and line is plan vs done. Dashed lines mark new plans, amber today. Tap a bar to pick its week; the page scrolls to it."
             (str "Month swaps the chart for a calendar of every plan's days: " (cal-term :done) ", " (cal-term :partial)
                  " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
                  " for what's ahead. Today has an amber ring.")
             "In Month, a dashed rule marks where a new plan took over, and the picked week is shaded. ‹ and › change month; tap a day to pick its week. Chart switches back."
-            "Under the chart, the picked week's sessions: logged lifts with their result, note and difficulty, the rest as planned. Next marks the session Today shows. ‹ and › step a week back or ahead."
-            "Pick a week of an earlier plan (left of a New plan line) and the top and the tiles describe that plan: how long it ran, its sessions and done vs plan. This week brings you back."
+            "Under the chart, the picked week, named by its dates: logged lifts with their result, note and difficulty, the rest as planned. Next (or Today) marks the session Today shows. ‹ and › step a week."
+            "Pick a past week of an earlier plan (left of a New plan line) and the top and tiles describe that plan: how long it ran, its sessions, done vs plan. This week, even a new plan's first, shows the current plan."
             "Sessions always run in order onto your training weekdays. Miss one and it waits; train on an extra day and the next session comes forward. Later ones assume Done, so a Partial lift or a missed day moves them back."
             "Change plan shows each training day as a card. Tap two weekday chips to put it on them; a chip with a small number belongs to that other day, and tapping it moves the weekday here."
             "Each lift row shows its bell on the A and B weekday, so you see HEAVY and LIGHT swap. Tap a lift to pick its exercise, variation and bells; + Add a lift and + Add training day add more."
             "Shape › starts from how many training days, lifts per day and which weekdays, keeping lifts you already picked. A plan with nothing logged opens there."
-            "Above Save it says what saving does. Other weekdays, other bells, or a like-for-like variation (dead clean for clean) keep your progress; a different exercise starts a new plan today. Anything to fix is listed there too."
+            "Save stays at the bottom of the screen, with what saving does above it. Other weekdays or bells, or a like-for-like variation (dead clean for clean), keep progress; a different exercise starts a new plan today. Anything to fix shows too."
             "Under Change plan, Earlier plans lists every plan before this one with its dates, lifts and sessions, newest first. Show closes the editor on that plan's last week."]}
    {:id    :settings
     :tab   :settings
@@ -109,7 +109,7 @@
    {:id    :undo
     :title "Undo"
     :items ["The ↶ button in the top bar takes back the last change of any kind: a log, a run of set adjustments on one lift, a setting, a new plan."
-            "Other changes also show a short message with its own Undo."]}])
+            "Other changes also show a short message with its own Undo. ↶ forgets when the app closes; to drop a wrong log after that, Weeks has Remove last entry on the week of your last logged lift."]}])
 
 (def shortcut-intro "With a keyboard:")
 

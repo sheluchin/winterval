@@ -129,12 +129,11 @@
   "Weekly work (kg moved) over every plan: a stacked Done/Planned column per
   week, a step line at what the plan asked (when weeks carry :asked),
   month initials under the first week of each month, a dashed rule
-  where a new plan took over, and today's week marked. Each week band is a
-  hit target that emits [:work/select start], on tap or hover. One chart
-  for every weekly measure: `opts` gives the axis's number format (:fmt),
-  the image's description (:aria), and optionally :select, a function from
-  a week's start to the actions its tap runs instead (nil: not tappable;
-  no hover then, so a pointer passing over doesn't jump around)."
+  where a new plan took over, and today's week marked. One chart for
+  every weekly measure: `opts` gives the axis's number format (:fmt), the
+  image's description (:aria), and optionally :select, a function from a
+  week's start to the actions a tap on its band runs (nil: not tappable).
+  No hover, so a pointer passing over doesn't jump around."
   [weeks changes today selected {:keys [fmt aria select]}]
   [[:vector ::ms/work-week] [:vector ::ms/plan-switch] ::ms/date [:maybe ::ms/date]
    [:map [:fmt fn?] [:aria :string] [:select {:optional true} fn?]] => vector?]
@@ -188,10 +187,9 @@
          (when first-of-month?
            [:text {:x (x-of i) :y (- h 5) :font-size 11 :fill (ink :label)}
             (subs (month-names (dec m)) 0 3)])
-         (let [acts (if select (select start) [[:work/select start]])]
+         (let [acts (when select (select start))]
            [:rect (cond-> {:x (x-of i) :y 0 :width band :height h :fill "transparent"}
-                    acts (assoc :class ["cursor-pointer"]
-                                :on (cond-> {:click acts} (nil? select) (assoc :pointerenter acts))))])])
+                    acts (assoc :class ["cursor-pointer"] :on {:click acts}))])])
       ;; the plan: a step at what it asked each week, over the bars
       (when (some :asked weeks)
         [[:path {:replicant/key "plan" :fill "none" :stroke (ink :strong) :stroke-width 1.5
