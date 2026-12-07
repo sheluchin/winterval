@@ -122,7 +122,7 @@
    :two-col     {:class ["grid" "grid-cols-2" "gap-3"]}
    :stepper-value {:class ["w-10" "text-center" "text-2xl" "font-semibold"]}
    :tiles       {:class ["grid" "grid-cols-3" "gap-3"]}
-   :tile        {:class ["grid" "content-start" "gap-1" "rounded-xl" "border" "bg-card" "p-3"]}
+   :tile        {:class ["grid" "content-start" "gap-0.5" "rounded-xl" "border" "bg-card" "px-2.5" "py-2"]}
    :tile-value  {:class ["text-xl" "font-semibold" "leading-tight"]}
    :cal-grid    {:class ["grid" "grid-cols-7" "gap-0.5" "text-center"]}
    :cal-head    {:class ["py-1" "text-sm" "text-muted-foreground"]}
@@ -192,8 +192,11 @@
    :panel       {:class ["rounded-xl" "border" "bg-card" "text-card-foreground" "p-3"]}
    :panel-plain {:class ["border-border"]}
    :panel-ring  {:class ["border-ring"]}
-   :lift-chips  {:class ["flex" "flex-wrap" "gap-1.5"]}
-   :lift-chip   {:class ["inline-flex" "items-center" "gap-1" "rounded-lg" "border" "px-2" "py-1" "text-base" "font-medium"]}
+   :lift-chips  {:class ["grid" "grid-cols-2" "gap-1.5"]}
+   :lift-chip   {:class ["flex" "min-w-0" "items-center" "gap-1" "rounded-lg" "border" "px-2" "py-1.5" "text-sm" "font-medium"]}
+   :chip-name   {:class ["min-w-0" "grow" "truncate" "text-left"]}
+   :chip-kg     {:class ["shrink-0" "tabular-nums" "text-muted-foreground"]}
+   :head-line   {:class ["text-lg" "font-semibold" "leading-tight"]}
    :lift-chip-tap {:class ["min-h-11" "hover:bg-muted"]}
    ;; the selected week's days in the month calendar
    :cal-week    {:class ["rounded-md" "bg-muted"]}
@@ -1029,9 +1032,9 @@
          [i {:lift/keys [exercise light-kg heavy-kg]}] (map-indexed vector lifts)
          :let [fam   (get-in m/exercises [exercise :exercise/family])
                label (get-in m/family-index [fam :family/name] (ex-name* exercise))
-               body  (list (fam-icon fam) [:span label]
-                       [:span (sx [:rbadge :rbadge-light]) "L"] [:span (sx :num) light-kg]
-                       [:span (sx [:rbadge :rbadge-heavy]) "H"] [:span (sx :num) heavy-kg])]]
+               ;; light/heavy as plain "16/24": badge boxes squeezed the name out at 360px
+               body  (list (fam-icon fam) [:span (sx :chip-name) label]
+                       [:span (sx :chip-kg) light-kg "/" heavy-kg])]]
      (if current?
        [:button (sx [:lift-chip :lift-chip-tap]
                     {:type "button" :replicant/key (str g "-" i)
@@ -1047,17 +1050,18 @@
   (let [{:keys [week weeks]} (e/progress sched)]
     [:div (sx [:panel :panel-plain :stack-tight])
      [:div (sx :between)
-      (if current?
-        [:div (sx :grow)
-         [:div (sx :strong-sm) (plan-days setup) (when (seq sched) (str " · week " week " of " weeks))]
-         [:div (sx :muted-xs) (if started (str "Plan since " (ch/fmt-date started)) "Starts with your first logged lift")]]
-        [:div (sx :grow)
-         [:div (sx :strong-sm) "Past plan · " (date-range from (or ended (:date (peek sessions)) from))]
-         [:div (sx :muted-xs) (plan-days setup)
-          (case reason :changed " · ended: plan changed" :completed " · ended: cycle complete" "")]])
+      [:div (sx :head-line)
+       (cond (not current?) (str "Past plan · " (date-range from (or ended (:date (peek sessions)) from)))
+             (seq sched)    (str "Week " week " of " weeks)
+             :else          "Your plan")]
       (if current?
         (ui/button {:variant :outline :size :sm :on {:click [[:plan/edit]]}} "Change plan")
         (ui/button {:variant :outline :size :sm :on {:click [[:week/select this-monday]]}} "This week"))]
+     [:div (sx :muted-xs)
+      (plan-days setup)
+      (cond (not current?) (case reason :changed " · ended: plan changed" :completed " · ended: cycle complete" "")
+            started        (str " · since " (day-month started))
+            :else          " · starts with your first logged lift")]
      (lift-chips setup current?)]))
 
 (defn- done-vs-plan [cycle log]
@@ -1085,11 +1089,11 @@
                         :else                   (str (weekday-short (:date nxt)) " · Day " (:day nxt))))
        (stat-tile "Finish" (if finish (day-month finish) "—")
                   (str (some-> finish weekday-short (str " · "))
-                       (cond (nil? slip) "if every lift is Done"
+                       (cond (nil? slip) "if all Done"
                              (pos? slip) (str slip " day" (when (> slip 1) "s") " late")
                              :else       "on schedule")))
        (stat-tile "Done vs plan" (done-vs-plan cycle log)
-                  (str done " of " total " sessions, this plan"))])
+                  (str done " of " total " sessions"))])
     (let [end      (or ended (:date (peek sessions)) from)
           weeks    (inc (quot (- (e/week-start (e/date->day end)) (e/week-start (e/date->day from))) 7))
           partials (count (filter #(= :partial (ch/session-status %)) sessions))]
