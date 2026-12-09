@@ -669,13 +669,17 @@
 
 (defn- session-row
   "One dated session in the timeline: logged lifts carry their outcome.
-  The session Today shows (on `next-date`) is tagged Next."
-  [cyc today s & [next-date]]
+  Only the session the Today tab shows (`nxt`) is tagged: On Today, or
+  Next when it's planned for a later day. A session merely dated today
+  isn't tagged, so an unfinished earlier session can't be outshone by it."
+  [cyc today s & [nxt]]
   [:div (sx :stack-tight {:replicant/key (str "s" (:session s))})
    [:div (sx :between)
     [:div (sx :strong-sm) (ch/fmt-date (:date s)) " · Day " (:day s)]
-    (cond (= today (:date s))     (ui/badge {} "Today")
-          (= next-date (:date s)) (ui/badge {:variant :outline} "Next"))]
+    (when (= s nxt)
+      (if (pos? (compare (:date s) today))
+        (ui/badge {:variant :outline} "Next")
+        (ui/badge {} "On Today")))]
    (when-let [late (:late-from s)]
      [:div (sx :muted-xs) "Moved from " (ch/fmt-date late) " (missed)"])
    (for [{:keys [track rx outcome sets note effort actual]} (:slots s)
@@ -1265,7 +1269,7 @@
      (if (seq rows)
        (for [[cyc s] rows]
          [:div (sx :week-session {:replicant/key (str (:date s) "-" (:session s))})
-          (session-row cyc today s (:date nxt))])
+          (session-row cyc today s nxt)])
        [:p (sx :muted) "No sessions this week."])
      (when (and nxt (= monday this-monday) (not (in-week? monday (:date nxt))))
        [:p (sx :muted-xs) "Next: " (ch/fmt-date (:date nxt)) " · Day " (:day nxt) ", the session Today shows."])
