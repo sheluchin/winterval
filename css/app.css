@@ -57,6 +57,8 @@ body { -webkit-tap-highlight-color: transparent; }
   --viz-grid: #e1e0d9;
   --viz-label: #898781;
   --viz-strong: #0b0b0b;
+  /* today: amber in both themes, never the Done blue */
+  --viz-today: #d97706;
 }
 .dark {
   --viz-done: #3987e5;
@@ -64,4 +66,5 @@ body { -webkit-tap-highlight-color: transparent; }
   --viz-grid: #2c2c2a;
   --viz-label: #898781;
   --viz-strong: #f0efec;
+  --viz-today: oklch(0.77 0.16 70);
 }

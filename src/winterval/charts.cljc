@@ -137,7 +137,10 @@
   [weeks changes today selected {:keys [fmt aria select]}]
   [[:vector ::ms/work-week] [:vector ::ms/plan-switch] ::ms/date [:maybe ::ms/date]
    [:map [:fmt fn?] [:aria :string] [:select {:optional true} fn?]] => vector?]
-  (let [{:keys [w h left right top bottom]} work-geom
+  (let [;; a row of mean effort ratings under the bars, when any week has one
+        eff?   (boolean (some :effort weeks))
+        {:keys [w h left right top bottom]}
+        (cond-> work-geom eff? (-> (update :h + 16) (update :bottom + 16)))
         n      (max 1 (count weeks))
         top-v  (nice-max (reduce max 0 (map #(max (+ (:done %) (:planned %)) (:asked % 0)) weeks)))
         y      (fn [v] (- h bottom (* (- h top bottom) (/ v top-v))))
@@ -163,6 +166,9 @@
      [:svg {:viewBox (str "0 0 " w " " h) :class ["w-full" "h-auto" "select-none"]
             :role "img" :aria-label aria}]
      (concat
+      (when eff?
+        [[:text {:replicant/key "effort" :x (- left 3) :y (+ base 14) :text-anchor "end"
+                 :font-size 9 :fill (ink :label)} "Effort"]])
       (for [v [0 (/ top-v 2) top-v] :let [yv (y v)]]
         [:g {:replicant/key (str "t" v)}
          [:line {:x1 left :x2 (- w right) :y1 yv :y2 yv :stroke (ink :grid) :stroke-width 1}]
@@ -187,6 +193,12 @@
          (when first-of-month?
            [:text {:x (x-of i) :y (- h 5) :font-size 11 :fill (ink :label)}
             (subs (month-names (dec m)) 0 3)])
+         (when-let [ef (:effort (nth weeks i))]
+           ;; whole numbers when the bands are too narrow for "6.5"
+           [:text {:x (+ (x-of i) (/ band 2)) :y (+ base 14) :text-anchor "middle" :font-size 10
+                   :font-weight (if sel? 700 400) :fill (ink (if sel? :strong :label))
+                   :class ["tabular-nums"]}
+            (if (< band 20) (str (Math/round ef)) (str ef))])
          (let [acts (when select (select start))]
            [:rect (cond-> {:x (x-of i) :y 0 :width band :height h :fill "transparent"}
                     acts (assoc :class ["cursor-pointer"] :on {:click acts}))])])
@@ -202,4 +214,4 @@
       (for [{:keys [date]} changes :let [i (idx date)] :when i]
         (rule (str "c" date) i (ink :strong) "4 3" "New plan" 2))
       (when-let [i (idx today)]
-        [(rule "today" (+ i (/ 1 14)) "var(--ring)" nil "Today" 1)])))))
+        [(rule "today" (+ i (/ 1 14)) "var(--viz-today)" nil "Today" 1)])))))

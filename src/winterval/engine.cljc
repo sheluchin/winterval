@@ -818,13 +818,22 @@
                                     (if outcome m (add m date (f rx (:rx/sets rx)))))
                                   m slots))
                         {} sched)
+        ;; effort ratings of the lifts this measure counts (`f` > 0), so
+        ;; Reps of one lift averages only that lift's ratings
+        rated   (reduce (fn [m e]
+                          (if (and (:log/effort e) (pos? (f (actual-rx e) (sets-done e))))
+                            (update m (week-start (date->day (:log/date e))) (fnil conj []) (:log/effort e))
+                            m))
+                        {} logs)
         ks      (concat (keys done) (keys planned))]
     (if (empty? ks)
       []
       (vec (for [d (range (apply min ks) (inc (apply max ks)) 7)]
-             {:start   (day->date d) :done (Math/round (double (done d 0)))
-              :planned (Math/round (double (planned d 0)))
-              :asked   (Math/round (double (+ (asked d 0) (planned d 0))))})))))
+             (cond-> {:start   (day->date d) :done (Math/round (double (done d 0)))
+                      :planned (Math/round (double (planned d 0)))
+                      :asked   (Math/round (double (+ (asked d 0) (planned d 0))))}
+               (rated d) (assoc :effort (let [es (rated d)]
+                                          (/ (Math/round (* 10.0 (/ (reduce + es) (count es)))) 10.0)))))))))
 
 (>defn effort-avg
   "The mean effort rating of the logged lifts that have one, to one

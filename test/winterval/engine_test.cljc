@@ -983,7 +983,7 @@
     (map #(sut/day->date (sut/week-start (sut/date->day %))) ["2026-11-16" "2026-11-19" "2026-11-22"])
     => ["2026-11-16" "2026-11-16" "2026-11-16"]))
 
-(specification {:covers {`winterval.engine/work-weeks "f05c24,f6b780"
+(specification {:covers {`winterval.engine/work-weeks "f05c24,cbd972"
                          `winterval.engine/rx-work    "8dc074,7e84de"}} "work-weeks"
   (let [wks (sut/work-weeks ex a2 "2026-11-23")]
     (assertions
@@ -1006,7 +1006,13 @@
       (:done (first (sut/work-weeks ex (update a1 :athlete/log sut/set-actual 0 :swing-heavy {:rx/kg 20}) "2026-11-16")))
       => 976
       "a fresh athlete has only planned work"
-      (:done (first (sut/work-weeks ex model/athlete "2026-11-14"))) => 0)))
+      (:done (first (sut/work-weeks ex model/athlete "2026-11-14"))) => 0
+      "has no effort for a week with no rated lifts"
+      (contains? (first wks) :effort) => false
+      "averages the week's effort ratings to one decimal"
+      (:effort (first (sut/work-weeks ex (-> a1 (update :athlete/log sut/set-effort 0 :swing-heavy 6)
+                                               (update :athlete/log sut/set-effort 0 :cp-light 7))
+                                      "2026-11-16"))) => 6.5)))
 
 (specification {:covers {`winterval.engine/effort-avg "2b435a"}} "effort-avg"
   (let [l (:athlete/log a1)]
@@ -1018,7 +1024,7 @@
       "keeps one decimal"
       (sut/effort-avg (-> l (sut/set-effort 0 :swing-heavy 6) (sut/set-effort 0 :cp-light 7))) => 6.5)))
 
-(specification {:covers {`winterval.engine/rep-weeks "2899a2,454f2b"}} "rep-weeks"
+(specification {:covers {`winterval.engine/rep-weeks "2899a2,f1ab26"}} "rep-weeks"
   (let [wk1 (fn [a fam] (first (sut/rep-weeks ex a "2026-11-16" fam)))
         l0  (:athlete/log a1)]
     (assertions
@@ -1031,10 +1037,12 @@
       "counts another variation of the same exercise, done on the day"
       (:done (wk1 (assoc a1 :athlete/log (sut/set-actual l0 0 :swing-heavy {:rx/exercise :kb/double-swing})) :swing)) => 20
       "has the same weeks as work per week"
-      (mapv :start (sut/rep-weeks ex a2 "2026-11-23" :swing)) => (mapv :start (sut/work-weeks ex a2 "2026-11-23")))))
+      (mapv :start (sut/rep-weeks ex a2 "2026-11-23" :swing)) => (mapv :start (sut/work-weeks ex a2 "2026-11-23"))
+      "averages only the asked exercise's effort: the clean & press rating is left out of swings"
+      (:effort (wk1 (assoc a1 :athlete/log (-> l0 (sut/set-effort 0 :swing-heavy 6) (sut/set-effort 0 :cp-light 9))) :swing)) => 6.0)))
 
 (specification {:covers {`winterval.engine/rx-minutes "9b3600,6ab844" `winterval.engine/ladder-minutes "cb4b2b"
-                         `winterval.engine/minute-weeks "f0d1a9,7c6485" `winterval.engine/weekly "e582ca,cdfe0d"}} "minutes"
+                         `winterval.engine/minute-weeks "f0d1a9,2db37d" `winterval.engine/weekly "b67cda,cdfe0d"}} "minutes"
   (assertions
     "a set a minute on the minute"
     (sut/rx-minutes ex (rx 24 4 [10] model/emom) 4) => 4

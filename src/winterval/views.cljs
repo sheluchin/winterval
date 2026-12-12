@@ -130,7 +130,8 @@
                          "text-base" "leading-none" "tabular-nums"]}
    :cal-empty   {:class ["text-muted-foreground"]}
    :cal-mark    {:class ["mt-0.5" "text-sm" "leading-none"]}
-   :cal-today   {:class ["ring-2" "ring-ring"]}
+   ;; amber, so it never reads as the blue outline of a Partial or open day
+   :cal-today   {:class ["ring-2" "ring-offset-1" "ring-offset-card" "ring-[var(--viz-today)]"]}
    :legend      {:class ["flex" "flex-wrap" "items-center" "gap-x-4" "gap-y-1" "text-sm"
                          "text-muted-foreground"]}
    :legend-key  {:class ["inline-flex" "size-6" "items-center" "justify-center" "rounded" "text-xs"]}

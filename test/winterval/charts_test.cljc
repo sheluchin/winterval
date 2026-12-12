@@ -75,7 +75,7 @@
     "shows whole tonnes from 10"
     (sut/fmt-tonnes 12400) => "12t"))
 
-(specification {:covers {`winterval.charts/work-chart "43e805,d8c6e9"
+(specification {:covers {`winterval.charts/work-chart "88c1cd,d8c6e9"
                          `winterval.charts/column-path "726384,310fde"}} "work-chart"
   (let [weeks   [{:start "2026-11-16" :done 1000 :planned 0}
                  {:start "2026-11-23" :done 500 :planned 500}

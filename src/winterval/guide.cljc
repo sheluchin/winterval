@@ -79,15 +79,16 @@
     :tab   :weeks
     :title (tab-label :weeks)
     :items ["Weeks shows your plan and every week of it, past and ahead, across every plan you've had. One week is picked: it opens on this week, and the chart, the month calendar and the week card all show that one."
-            "At the top: your training weekdays, the plan week you're in (as Today counts it), when the plan started, and each lift with its LIGHT (L) and HEAVY (H) bell. Tap Change plan, or a lift, to edit the plan."
+            "At the top: the plan week you're in (as Today counts it), your training weekdays, when the plan started, and each lift with its LIGHT and HEAVY bell, as 12/16. Tap Change plan, or a lift, to edit the plan."
             "Three tiles: Next is the session Today shows. Finish is the projected last session, with how many days it has slipped. Done vs plan is kg done against what this plan's logged sessions asked."
             "Work per week puts every plan on one chart: Weight (kg moved), Minutes (estimated from each lift's timing) or Reps of one lift, any variation. The line above it reads out the picked week."
             "Blue is done, grey to do; the step line is what the plan asked, so a gap between bar and line is plan vs done. Dashed lines mark new plans, amber today. Tap a bar to pick its week; the page scrolls to it."
+            "Under the bars, Effort is each week's mean rating, 1 to 10, of the lifts the chart counts: in Reps, only that lift's. Weeks you didn't rate stay blank."
             (str "Month swaps the chart for a calendar of every plan's days: " (cal-term :done) ", " (cal-term :partial)
                  " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
                  " for what's ahead. Today has an amber ring.")
             "In Month, a dashed rule marks where a new plan took over, and the picked week is shaded. ‹ and › change month; tap a day to pick its week. Chart switches back."
-            "Under the chart, the picked week, named by its dates: logged lifts with their result, note and difficulty, the rest as planned. Next (or Today) marks the session Today shows. ‹ and › step a week."
+            "Under the chart, the picked week, named by its dates: logged lifts with their result, note and difficulty, the rest as planned. On Today (or Next, when it's on a later day) marks the session Today shows. ‹ and › step a week."
             "Pick a past week of an earlier plan (left of a New plan line) and the top and tiles describe that plan: how long it ran, its sessions, done vs plan. This week, even a new plan's first, shows the current plan."
             "Sessions always run in order onto your training weekdays. Miss one and it waits; train on an extra day and the next session comes forward. Later ones assume Done, so a Partial lift or a missed day moves them back."
             "Change plan shows each training day as a card. Tap two weekday chips to put it on them; a chip with a small number belongs to that other day, and tapping it moves the weekday here."

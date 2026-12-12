@@ -243,7 +243,9 @@
    ;; a calendar week (Monday) of work, kg moved, across every plan
    ;; :asked, what the plan asked for (logged as prescribed + planned): the chart's plan line
    ::work-week  [:map [:start ::date] [:done nat-int?] [:planned nat-int?]
-                 [:asked {:optional true} nat-int?]]
+                 [:asked {:optional true} nat-int?]
+                 ;; mean effort (1-10) of the week's rated lifts, when any are
+                 [:effort {:optional true} number?]]
    ;; one lift of the current plan: its logged sessions, planned against done
    ::lift-diff  [:map
                  [:track :keyword]
