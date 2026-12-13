@@ -107,7 +107,7 @@
                  " opens the share sheet to save a backup file to Drive, email or another app; on a computer it downloads the file. Copy text copies it instead.")
             "To restore, choose a backup file (the file picker can open Drive) or paste the text. Restoring replaces this phone's data; ↶ takes it back."
             "Above Backup, a line says whether the phone has agreed to keep your data when it runs low on space. It can only agree when the app is opened over https, as at https://gym.local."
-            "Reset everything starts over with the welcome steps; the ↶ button in the top bar can still take it back."]}
+            "Reset everything starts over with the welcome steps; ↶ Undo reset at the top of them takes it back until you close the app."]}
    {:id    :undo
     :title "Undo"
     :items ["The ↶ button in the top bar takes back the last change of any kind: a log, a run of set adjustments on one lift, a setting, a new plan."

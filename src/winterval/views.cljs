@@ -1580,7 +1580,7 @@
   step is a form whose submit is Next, its choices native checkboxes in a
   fieldset; focus moves to the step's heading (Modern Web Guidance, forms:
   multi-page forms)."
-  [{{:keys [step bells fams days]} :welcome}]
+  [{{:keys [step bells fams days]} :welcome undo :undo}]
   (let [[title lead legend body ready?]
         (case step
           0 ["Your kettlebells"
@@ -1610,7 +1610,11 @@
         next-actions (if (= 2 step) [[:welcome/done]] [[:welcome/step (inc step)]])]
     [:main (sx [:shell :shell-page])
      [:header (sx :nav-bar)
-      [:h1 (sx :screen-title) "Welcome"]]
+      [:h1 (sx :screen-title) "Welcome"]
+      ;; after Reset everything: the way back, here where the welcome
+      ;; replaces the screens that hold ↶
+      (when (seq undo)
+        (ui/button {:variant :outline :on {:click [[:undo] [:welcome/skip]]}} "↶ Undo reset"))]
      [:div (sx :stack-xs)
       [:label (sx :muted-xs {:for "welcome-progress"}) (str "Step " (inc step) " of 3")]
       [:progress (sx :welcome-progress {:id "welcome-progress" :value (inc step) :max 3})]]
