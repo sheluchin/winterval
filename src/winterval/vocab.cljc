@@ -12,16 +12,26 @@
 (def outcome-order [:done :partial])
 
 (def tabs
-  "[key label keyboard-key] for the tab bar, in order."
-  [[:today "Today" "1"] [:weeks "Weeks" "2"] [:settings "Settings" "3"]])
+  "[key label keyboard-key] for the tab bar, in order. The keys are older
+  than the labels (Train was Today, Stats was Weeks) and stay, so stored
+  state and old links keep working."
+  [[:today "Train" "1"] [:weeks "Stats" "2"] [:settings "Settings" "3"]])
+
+(def tab-urls
+  "The ?tab= word for a screen whose key isn't its label's word; any other
+  screen's is its key's name."
+  {:today "train" :weeks "stats"})
 
 (def tab-aliases
-  "Old tab names that still open a screen: ?tab= links, home-screen
-  shortcuts and buttons saved before Plan and Progress became Weeks."
-  {:plan :weeks :log :weeks})
+  "Other tab names that open a screen: the ?tab= words of tab-urls, and old
+  names in ?tab= links, home-screen shortcuts and buttons saved before Plan
+  and Progress became Weeks, and Today and Weeks became Train and Stats."
+  (into {:plan :weeks :log :weeks}
+        (map (fn [[k word]] [(keyword word) k]))
+        tab-urls))
 
 (def weekdays
-  "[key name] Monday first: the plan editor, Today and the engine's messages."
+  "[key name] Monday first: the plan editor, Train and the engine's messages."
   [[:mon "Monday"] [:tue "Tuesday"] [:wed "Wednesday"] [:thu "Thursday"]
    [:fri "Friday"] [:sat "Saturday"] [:sun "Sunday"]])
 
@@ -35,12 +45,12 @@
   [[:dark "Dark"] [:light "Light"] [:auto "Match phone"]])
 
 (def week-views
-  "[key label] for the Weeks chart card: the work chart, or the month
+  "[key label] for the Stats chart card: the work chart, or the month
   calendar in its place."
   [[:chart "Chart"] [:month "Month"]])
 
 (def measures
-  "[key label] for what the Weeks chart measures per week."
+  "[key label] for what the Stats chart measures per week."
   [[:kg "Weight"] [:min "Minutes"] [:reps "Reps"]])
 
 (def screens
@@ -66,11 +76,11 @@
    ["Esc" "Stop timer, close a message"]])
 
 (def backup-every-days
-  "Today reminds you to back up once the last backup is this many days old."
+  "Train reminds you to back up once the last backup is this many days old."
   7)
 
 (def backup-nudge
-  "Today's backup reminder; {n} is the days since the last backup."
+  "Train's backup reminder; {n} is the days since the last backup."
   {:never  "Not backed up yet"
    :ago    "Last backup {n} days ago"
    :button "Back up"})

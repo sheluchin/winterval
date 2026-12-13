@@ -629,7 +629,7 @@
       (-> state
           (assoc :athlete athlete :tab :today)
           (dissoc :welcome)
-          (toast "Your plan is ready. Change it any time in Weeks → Change plan.")))
+          (toast "Your plan is ready. Change it any time in Stats → Change plan.")))
 
     :import (let [x (try (upgrade (reader/read-string (first args))) (catch :default _ nil))]
               (if (valid? x)
@@ -873,7 +873,7 @@
                  (render! new))))
   (.addEventListener js/document "keydown" on-key)
   ;; history: this entry gets the URL of where the app opened (old tab
-  ;; names become the new one); ?tab=weeks&edit=plan opens Change plan
+  ;; names become the new one); ?tab=stats&edit=plan opens Change plan
   (let [place (url-place (.-href js/location))]
     (when (:plan? place) (swap! !state apply-actions [[:plan/edit]]))
     (.replaceState js/history (.-state js/history) "" (place-url (nav/place @!state))))

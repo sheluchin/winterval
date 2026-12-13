@@ -8,10 +8,10 @@
 
 (defn- mentions? [s] (str/includes? (sut/text) s))
 
-(specification {:covers {`winterval.guide/tab-label "d74085,fd68f6"}} "tab-label"
+(specification {:covers {`winterval.guide/tab-label "d74085,2db56c"}} "tab-label"
   (assertions
     "is the tab bar's word for the tab"
-    (sut/tab-label :weeks) => "Weeks"
+    (sut/tab-label :weeks) => "Stats"
     "is nil for a screen that isn't a tab"
     (sut/tab-label :guide) => nil))
 
@@ -23,9 +23,9 @@
     "a calendar term reads as its mark then its legend word"
     (sut/cal-term :open) => "… In progress"))
 
-(specification {:covers {`winterval.guide/sections "34371c"
-                         `winterval.guide/text "9dbbe3,e6516f"
-                         `winterval.vocab/tabs "5d26c2"
+(specification {:covers {`winterval.guide/sections "3718ee"
+                         `winterval.guide/text "9dbbe3,0f21a6"
+                         `winterval.vocab/tabs "3f0cc5"
                          `winterval.vocab/outcomes "0509ba"
                          `winterval.vocab/cal-marks "3c281d"
                          `winterval.vocab/shortcuts "2d5fb0"}} "guide stays in sync with the UI"
@@ -45,7 +45,7 @@
     "keeps every line short enough to scan (under 240 characters)"
     (every? #(< (count %) 240) (mapcat :items sut/sections)) => true))
 
-(specification {:covers {`winterval.guide/quickstart "bfc766"}} "quickstart"
+(specification {:covers {`winterval.guide/quickstart "cc31af"}} "quickstart"
   (assertions
     "is at most 7 steps, so it fits one phone screen"
     (<= (count sut/quickstart) 7) => true
@@ -59,9 +59,13 @@
     "starts with the welcome steps, since everything else follows from them"
     (str/includes? (first sut/quickstart) "First open") => true))
 
-(specification {:covers {`winterval.vocab/tab-aliases "bfe23c"}} "tab-aliases"
+(specification {:covers {`winterval.vocab/tab-aliases "0d2cc6" `winterval.vocab/tab-urls "ecac0d"}} "tab-aliases"
   (assertions
-    "send old tab names (links, shortcuts, saved buttons) to a screen that exists"
+    "send other and old tab names (links, shortcuts, saved buttons) to a screen that exists"
     (every? v/screens (vals v/tab-aliases)) => true
-    "Plan and Progress both open Weeks"
-    (map v/tab-aliases [:plan :log]) => [:weeks :weeks]))
+    "Plan and Progress both open Stats"
+    (map v/tab-aliases [:plan :log]) => [:weeks :weeks]
+    "the ?tab= word of every tab-urls screen opens it"
+    (every? (fn [[k word]] (= k (v/tab-aliases (keyword word)))) v/tab-urls) => true
+    "Train and Stats open the screens once named Today and Weeks"
+    (map v/tab-aliases [:train :stats]) => [:today :weeks]))

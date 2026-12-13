@@ -13,31 +13,39 @@
     (sut/place {:tab :weeks}) => weeks
     (sut/place {:tab :weeks :plan/draft {}}) => editing))
 
-(specification {:covers {`winterval.nav/from-params "d3717b,dab3c2"}} "from-params"
+(specification {:covers {`winterval.nav/from-params "d3717b,dc1462"}} "from-params"
   (assertions
     "reads the tab and the open editor"
-    (sut/from-params "weeks" nil) => weeks
-    (sut/from-params "weeks" "plan") => editing
+    (sut/from-params "stats" nil) => weeks
+    (sut/from-params "stats" "plan") => editing
+    (sut/from-params "train" nil) => today
     "opens old tab names on their new screen"
     (sut/from-params "plan" nil) => weeks
+    (sut/from-params "weeks" "plan") => editing
+    (sut/from-params "today" nil) => today
     "opens the guide, which isn't a tab"
     (sut/from-params "guide" nil) => {:tab :guide :plan? false}
-    "falls back to Today for a missing or unknown tab"
+    "falls back to Train for a missing or unknown tab"
     (sut/from-params nil nil) => today
     (sut/from-params "nope" "x") => today))
 
-(specification {:covers {`winterval.nav/search "15ba13" `winterval.nav/href "c5256d,d56a43"}} "search and href"
+(specification {:covers {`winterval.nav/search "6a726c,d16a96" `winterval.nav/href "c5256d,c34310"}} "search and href"
   (assertions
-    "is empty for Today, so the address stays /"
+    "is empty for Train, so the address stays /"
     (sut/search today) => ""
-    "names the tab, and the editor when open"
+    "names the tab by its label's word, and the editor when open"
     (sut/search settings) => "?tab=settings"
-    (sut/search editing) => "?tab=weeks&edit=plan"
-    "is read back as the same place"
-    (sut/search (sut/from-params "weeks" "plan")) => "?tab=weeks&edit=plan"
-    "links Today to the app's own page"
+    (sut/search editing) => "?tab=stats&edit=plan"
+    (sut/search {:tab :today :plan? true}) => "?tab=train&edit=plan"
+    "is read back as the same place, old names included"
+    (sut/search (sut/from-params "weeks" "plan")) => "?tab=stats&edit=plan"
+    (map #(sut/from-params (second (re-find #"tab=(\w+)" (sut/search %)))
+                           (when (:plan? %) "plan"))
+         [weeks editing settings {:tab :today :plan? true}])
+    => [weeks editing settings {:tab :today :plan? true}]
+    "links Train to the app's own page"
     (sut/href :today) => "./"
-    (sut/href :weeks) => "?tab=weeks"))
+    (sut/href :weeks) => "?tab=stats"))
 
 (specification {:covers {`winterval.nav/step "f1fa3d"}} "step"
   (assertions
@@ -62,7 +70,7 @@
     "closes an unchanged editor, as Cancel"
     (sut/traverse editing weeks false) => [[:plan/cancel]]
     (sut/traverse editing settings false) => [[:tab :settings] [:plan/cancel]]
-    "keeps an editor with unsaved changes open, on Weeks, and says so"
+    "keeps an editor with unsaved changes open, on Stats, and says so"
     (sut/keeps-plan? editing weeks true) => true
     (sut/traverse editing weeks true) => [[:plan/unsaved]]
     (sut/traverse {:tab :today :plan? true} settings true) => [[:tab :weeks] [:plan/unsaved]]

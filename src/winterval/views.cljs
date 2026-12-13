@@ -6,7 +6,7 @@
     1 consistency       one `outcomes` map drives every Done/Partial button
                         and badge; one recipe per component
     2 shortcuts         keyboard keys (`shortcuts`), ?tab= links + manifest
-                        shortcuts, Today opens by default
+                        shortcuts, Train opens by default
     3 feedback          toasts say what changed and what happens next;
                         timer beeps/vibrates; logged state on each card
     4 closure           `summary-card` after the last lift of a session
@@ -732,7 +732,7 @@
 
 (defn- session-row
   "One dated session in the timeline: logged lifts carry their outcome.
-  Only the session the Today tab shows (`nxt`) is tagged: On Today, or
+  Only the session the Train tab shows (`nxt`) is tagged: Due, or
   Next when it's planned for a later day. A session merely dated today
   isn't tagged, so an unfinished earlier session can't be outshone by it."
   [cyc today s & [nxt]]
@@ -742,7 +742,7 @@
     (when (= s nxt)
       (if (pos? (compare (:date s) today))
         (ui/badge {:variant :outline} "Next")
-        (ui/badge {} "On Today")))]
+        (ui/badge {} "Due")))]
    (when-let [late (:late-from s)]
      [:div (sx :muted-xs) "Moved from " (ch/fmt-date late) " (missed)"])
    (for [{:keys [track rx outcome sets note effort actual]} (:slots s)
@@ -1164,7 +1164,7 @@
           slip    (when (and planned finish) (- (e/date->day finish) (e/date->day planned)))]
       [:div (sx :tiles)
        (stat-tile "Next" (if nxt (day-month (:date nxt)) "—")
-                  (cond (nil? nxt)              "Cycle done: see Today"
+                  (cond (nil? nxt)              "Cycle done: see Train"
                         (= today (:date nxt))   (str "Today · Day " (:day nxt))
                         :else                   (str (weekday-short (:date nxt)) " · Day " (:day nxt))))
        (stat-tile "Finish" (if finish (day-month finish) "—")
@@ -1350,7 +1350,7 @@
           (session-row cyc today s nxt)])
        [:p (sx :muted) "No sessions this week."])
      (when (and nxt (= monday this-monday) (not (in-week? monday (:date nxt))))
-       [:p (sx :muted-xs) "Next: " (ch/fmt-date (:date nxt)) " · Day " (:day nxt) ", the session Today shows."])
+       [:p (sx :muted-xs) "Next: " (ch/fmt-date (:date nxt)) " · Day " (:day nxt) ", the session Train shows."])
      (when (and last-date (in-week? monday last-date))
        [:div {:replicant/key "remove"}
         (ui/button {:variant :outline :size :sm :on {:click [[:remove-last]]}} "Remove last entry")])]))
@@ -1555,7 +1555,7 @@
     (for [[i line] (map-indexed vector guide/quickstart)]
       [:li (sx :quick-item {:replicant/key (str i)})
        [:span (sx :quick-num) (str (inc i))] [:span line]])]
-   (ui/button {:size :lg :on {:click [[:tab :today]]}} "Go to Today")
+   (ui/button {:size :lg :on {:click [[:tab :today]]}} "Go to Train")
    (folded "Full guide"
      [:div (sx :stack)
       (for [{:keys [id title items tab]} guide/sections]
@@ -1630,7 +1630,7 @@
          (ui/button {:type "button" :variant :ghost :on {:click [[:welcome/skip]]}} "Skip: try a sample plan")
          (ui/button {:type "button" :variant :outline :on {:click [[:welcome/step (dec step)]]}} "Back"))
        (ui/button {:type "submit" :disabled (not ready?)} (if (= 2 step) "Start training" "Next"))]]
-     [:p (sx :muted-xs) "You can change all of this later: bells in Settings, lifts and days in Weeks → Change plan."]]))
+     [:p (sx :muted-xs) "You can change all of this later: bells in Settings, lifts and days in Stats → Change plan."]]))
 
 (declare app-main)
 

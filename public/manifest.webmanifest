@@ -30,8 +30,8 @@
   ],
   "shortcuts": [
     {
-      "name": "Today",
-      "url": "./?tab=today",
+      "name": "Train",
+      "url": "./?tab=train",
       "icons": [
         {
           "src": "icons/icon-192.png",
@@ -40,8 +40,8 @@
       ]
     },
     {
-      "name": "Weeks",
-      "url": "./?tab=weeks",
+      "name": "Stats",
+      "url": "./?tab=stats",
       "icons": [
         {
           "src": "icons/icon-192.png",
