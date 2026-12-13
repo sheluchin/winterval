@@ -899,6 +899,33 @@
             :lifts (mapv #(get-in exercises [(:lift/exercise %) :exercise/name])
                          (setup-lifts (:setup nxt)))}))))
 
+;; --- Bells you own -------------------------------------------------------------
+
+(def bell-sizes
+  "Kettlebell sizes sold in kg: 2 kg apart to 28, then 4 kg apart."
+  [4 6 8 10 12 14 16 18 20 22 24 26 28 32 36 40 44 48])
+
+(>defn bell-step
+  "Owned bells with `kg` swapped for the next size lighter (dir -1) or
+  heavier (dir 1) that isn't owned yet; nil when there's none."
+  [owned kg dir]
+  [[:vector ::ms/kg] ::ms/kg [:enum -1 1] => [:maybe [:vector ::ms/kg]]]
+  (let [others (disj (set owned) kg)
+        sizes  (if (pos? dir) (filter #(> % kg) bell-sizes) (reverse (filter #(< % kg) bell-sizes)))]
+    (when-let [to (first (remove others sizes))]
+      (vec (sort (conj others to))))))
+
+(>defn bell-add
+  "Owned bells plus the next size above the heaviest, or else the heaviest
+  size not owned; nil when every size is owned."
+  [owned]
+  [[:vector ::ms/kg] => [:maybe [:vector ::ms/kg]]]
+  (let [taken (set owned)
+        top   (reduce max 0 owned)
+        free  (remove taken bell-sizes)]
+    (when-let [to (or (first (filter #(> % top) free)) (last free))]
+      (vec (sort (conj taken to))))))
+
 ;; --- Cycle completion --------------------------------------------------------
 
 (>defn promote

@@ -100,7 +100,7 @@
    {:id    :settings
     :tab   :settings
     :title (tab-label :settings)
-    :items ["Bells you own: the plan editor offers these."
+    :items ["Bells you own: the plan editor offers these. ▼ and ▲ change a bell to the next size, − removes it, + Add adds the next size up. A bell your plan uses changes in Change plan."
             "Rest between sets for each lift, and timer beep and vibration."
             (str "Theme: " (str/join ", " (map second v/themes)) ". Match phone follows your phone's light or dark setting.")
             (str "Backup and restore: your data lives only on this phone. " (:button v/backup-nudge)

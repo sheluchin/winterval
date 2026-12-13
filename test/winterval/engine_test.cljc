@@ -234,6 +234,34 @@
       (fmt-week (last p)) => [["24 kg  6 × 10" "16 kg  5 × (5-4-3-2-1)"]
                               ["16 kg  10 × 10" "24 kg  4 × (4-3-2-1)"]])))
 
+;; --- Bells you own -------------------------------------------------------------
+
+(specification {:covers {`winterval.engine/bell-step "eaf26a,2bb329"}} "bell-step"
+  (assertions
+    "swaps a bell for the next size up"
+    (sut/bell-step [16 24] 16 1) => [18 24]
+    "swaps a bell for the next size down"
+    (sut/bell-step [16 24] 16 -1) => [14 24]
+    "skips sizes already owned"
+    (sut/bell-step [16 18 24] 16 1) => [18 20 24]
+    "steps 4 kg apart above 28"
+    (sut/bell-step [28] 28 1) => [32]
+    "moves an odd size to the nearest size in that direction"
+    (sut/bell-step [13] 13 1) => [14]
+    "returns nil past the heaviest size"
+    (sut/bell-step [48] 48 1) => nil
+    "returns nil below the lightest size"
+    (sut/bell-step [4] 4 -1) => nil))
+
+(specification {:covers {`winterval.engine/bell-add "e3311e,2bb329"}} "bell-add"
+  (assertions
+    "adds the next size above the heaviest"
+    (sut/bell-add [16 24]) => [16 24 26]
+    "adds the heaviest size not owned when the top is taken"
+    (sut/bell-add [44 48]) => [40 44 48]
+    "returns nil when every size is owned"
+    (sut/bell-add sut/bell-sizes) => nil))
+
 ;; --- Cycle completion --------------------------------------------------------
 
 (specification {:covers {`winterval.engine/promote "4428f4"}} "promote"

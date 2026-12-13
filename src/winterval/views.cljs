@@ -129,6 +129,11 @@
    :choice      {:class ["h-auto" "min-h-11" "justify-start!" "whitespace-normal!" "py-2" "text-left"]}
    :lift-edit   {:class ["grid" "gap-3" "rounded-lg" "bg-muted" "p-3"]}
    :two-col     {:class ["grid" "grid-cols-2" "gap-3"]}
+   :bell-list   {:class ["grid" "gap-2"]}
+   :bell-row    {:class ["flex" "items-center" "gap-2" "rounded-lg" "border" "py-1.5" "pl-3" "pr-1.5"]}
+   :bell-kg     {:class ["shrink-0" "whitespace-nowrap" "text-lg" "font-semibold"]}
+   :bell-note   {:class ["whitespace-nowrap" "text-xs" "text-muted-foreground"]}
+   :bell-btns   {:class ["ml-auto" "flex" "gap-1.5"]}
    :stepper-value {:class ["w-10" "text-center" "text-2xl" "font-semibold"]}
    :tiles       {:class ["grid" "grid-cols-3" "gap-3"]}
    :tile        {:class ["grid" "content-start" "gap-0.5" "rounded-xl" "border" "bg-card" "px-2.5" "py-2"]}
@@ -1375,18 +1380,39 @@
 
 (defn- bells-card [state]
   (let [{:athlete/keys [bells-kg]} (:athlete state)
-        rev (:rev state)]
+        used (set (map :track/kg (vals (:cycle/tracks (cycle* state)))))]
     (ui/card {}
       (ui/card-header {}
         (ui/card-title {} "Bells")
         (ui/card-description {} "The plan editor offers these. Which bell each lift uses is set in Change plan, on the Weeks tab."))
       (ui/card-content (sx :content-gap)
-        (ui/label {} "Bells you own (kg, comma separated)"
-          (ui/input (merge {:type "text" :inputmode "decimal" :replicant/key (str "bells-" rev)
-                            :value (str/join ", " bells-kg)
-                            :on {:change [[:set-bells :event/target.value]]}}
-                           (error-attrs state :bells))))
+        [:div (sx :strong-sm) "Bells you own"]
+        ;; one row per bell: ▼ ▲ step it to the next size not owned, − drops
+        ;; it; a bell the plan uses stays put (change it in Change plan)
+        [:ul (sx :bell-list (merge {:aria-label "Bells you own"} (error-attrs state :bells)))
+         (for [kg bells-kg
+               :let [used?   (used kg)
+                     lighter (e/bell-step bells-kg kg -1)
+                     heavier (e/bell-step bells-kg kg 1)
+                     step    (fn [label glyph to]
+                               (ui/button {:variant :outline :size :icon :aria-label (str label " than " kg " kg")
+                                           :disabled (or used? (nil? to))
+                                           :on {:click [[:bells/set to]]}}
+                                          glyph))]]
+           [:li (sx :bell-row {:replicant/key (str kg)})
+            [:span (sx :bell-kg) [:span (sx :num) kg] " kg"]
+            (when used? [:span (sx :bell-note) "in your plan"])
+            [:span (sx :bell-btns)
+             (step "Lighter" "▼" lighter)
+             (step "Heavier" "▲" heavier)
+             (ui/button {:variant :outline :size :icon :aria-label (str "Remove " kg " kg")
+                         :disabled (or used? (= 1 (count bells-kg)))
+                         :on {:click [[:bells/set (vec (remove #{kg} bells-kg))]]}}
+                        "−")]])]
         (field-error state :bells)
+        (when-let [more (e/bell-add bells-kg)]
+          (let [kg (first (remove (set bells-kg) more))]
+            (ui/button {:variant :outline :on {:click [[:bells/set more]]}} "+ Add " kg " kg")))
         (ui/button {:variant :outline :on {:click [[:tab :weeks] [:plan/edit]]}} "Change plan")))))
 
 (defn- schedule-card [state]

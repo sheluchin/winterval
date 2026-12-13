@@ -245,15 +245,6 @@
   (let [t (e/track cycle id)]
     (str (:exercise/name (m/exercises (:track/exercise t))) " " (name (:track/role t)))))
 
-(defn- parse-bells [s]
-  (let [tokens (remove str/blank? (str/split (str s) #"[,\s]+"))
-        parsed (map (fn [t] [t (js/parseFloat t)]) tokens)
-        bad    (keep (fn [[t n]] (when-not (and (js/isFinite n) (pos? n)) t)) parsed)]
-    (cond
-      (empty? tokens) {:error "Enter at least one bell weight, e.g. 16, 24, 32."}
-      (seq bad)       {:error (str "Couldn't read “" (first bad) "”. Use numbers in kg separated by commas, e.g. 16, 24, 32.")}
-      :else           {:kgs (vec (sort (distinct (map second parsed))))})))
-
 ;; --- Actions -----------------------------------------------------------------
 
 (defn- drop-nth [v i] (into (subvec v 0 i) (subvec v (inc i))))
@@ -474,21 +465,23 @@
                      (toast "New cycle started with heavier bells."))
                  state))
 
-    :set-bells (let [{:keys [kgs error]} (parse-bells (first args))
+    ;; the bells card computes the new list (engine/bell-step, bell-add);
+    ;; it disables changes to bells the plan uses, and this guards it
+    :bells/set (let [kgs     (vec (first args))
                      used    (set (map :track/kg (vals (:cycle/tracks (v/cycle* state)))))
                      missing (remove (set kgs) (sort used))]
                  (cond
-                   error (-> state (assoc-in [:errors :bells] error) (update :rev inc))
+                   (empty? kgs) state
                    (seq missing)
                    (-> state
                        (assoc-in [:errors :bells]
                                  (str (first missing) " kg is used by your current plan. "
                                       "Change that lift's bell on the Plan tab first, then remove it."))
                        (update :rev inc))
+                   ;; each tap is reversed by the other button, so no toast
                    :else (-> state
                              (assoc-in [:athlete :athlete/bells-kg] kgs)
-                             (update :errors dissoc :bells)
-                             (toast (str "Bells saved: " (str/join ", " kgs) " kg.")))))
+                             (update :errors dissoc :bells))))
 
     :set-rest (let [[ex secs] args
                     secs (js/parseInt secs)]
