@@ -136,7 +136,7 @@
                          "text-muted-foreground"]}
    :legend-key  {:class ["inline-flex" "size-6" "items-center" "justify-center" "rounded" "text-xs"]}
    :legend-swatch {:class ["inline-block" "size-3" "rounded-sm"]}
-   :legend-rule {:class ["inline-block" "h-3.5" "w-0" "border-l-2"]}
+   :legend-dot  {:class ["inline-block" "size-2" "rounded-full" "bg-[var(--viz-label)]"]}
    :legend-line {:class ["inline-block" "w-3.5" "h-0" "border-t-2" "border-[var(--viz-strong)]"]}
    :readout     {:class ["font-semibold" "text-foreground" "tabular-nums"]}
    ;; --- plan editor: week strip, day cards, weekday chips, tap pickers
@@ -1188,7 +1188,7 @@
                    :kg   fmt-kg
                    :min  #(str (.toLocaleString % "en-GB") " min")
                    :reps #(str (.toLocaleString % "en-GB") " reps"))
-        {:keys [done planned asked]} (some #(when (= monday (:start %)) %) weeks)
+        {:keys [done planned asked effort]} (some #(when (= monday (:start %)) %) weeks)
         change   (some #(when (in-week? monday (:date %)) %) changes)
         other    (some (fn [[k label]] (when (not= k view) [k label])) voc/week-views)]
     [:div (sx [:panel :panel-plain :stack-tight])
@@ -1216,6 +1216,7 @@
          [:span (sx :readout) (fmt (or done 0))] " done"
          (when (pos? (or asked 0)) [:span " of " [:span (sx :readout) (fmt asked)] " planned"])
          (when (pos? (or planned 0)) [:span " · " (fmt planned) " to do"])
+         (when effort [:span " · effort " effort])
          (when change [:span " · New plan: " (str/join " + " (:lifts change))])]
         (if (seq weeks)
           (ch/work-chart weeks changes today monday
@@ -1228,8 +1229,9 @@
          [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-done)]"]})] "Done"]
          [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-planned)]"]})] "To do"]
          [:span (sx :inline) [:span (sx :legend-line)] "Plan"]
-         [:span (sx :inline) [:span (sx :legend-rule {:class ["border-dashed" "border-foreground"]})] "New plan"]
-         [:span (sx :inline) [:span (sx :legend-rule {:class ["border-ring"]})] "Today"]]))]))
+         ;; New plan and Today are labelled on the chart itself
+         (when (some :effort weeks)
+           [:span (sx :inline) [:span (sx :legend-dot)] "Effort"])]))]))
 
 (defn- rel-week [this monday]
   (let [k (quot (- (e/date->day monday) (e/date->day this)) 7)]

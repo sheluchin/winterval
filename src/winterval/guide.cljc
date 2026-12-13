@@ -83,7 +83,7 @@
             "Three tiles: Next is the session Today shows. Finish is the projected last session, with how many days it has slipped. Done vs plan is kg done against what this plan's logged sessions asked."
             "Work per week puts every plan on one chart: Weight (kg moved), Minutes (estimated from each lift's timing) or Reps of one lift, any variation. The line above it reads out the picked week."
             "Blue is done, grey to do; the step line is what the plan asked, so a gap between bar and line is plan vs done. Dashed lines mark new plans, amber today. Tap a bar to pick its week; the page scrolls to it."
-            "Under the bars, Effort is each week's mean rating, 1 to 10, of the lifts the chart counts: in Reps, only that lift's. Weeks you didn't rate stay blank."
+            "Under the bars, the Effort line is each week's mean rating, 1 to 10, of the lifts the chart counts: in Reps, only that lift's. Unrated weeks have no dot; the line above names the picked week's."
             (str "Month swaps the chart for a calendar of every plan's days: " (cal-term :done) ", " (cal-term :partial)
                  " (a lift fell short), " (cal-term :open) " for a half-logged session, " (cal-term :planned)
                  " for what's ahead. Today has an amber ring.")
