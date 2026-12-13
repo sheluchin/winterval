@@ -236,31 +236,22 @@
 
 ;; --- Bells you own -------------------------------------------------------------
 
-(specification {:covers {`winterval.engine/bell-step "eaf26a,2bb329"}} "bell-step"
-  (assertions
-    "swaps a bell for the next size up"
-    (sut/bell-step [16 24] 16 1) => [18 24]
-    "swaps a bell for the next size down"
-    (sut/bell-step [16 24] 16 -1) => [14 24]
-    "skips sizes already owned"
-    (sut/bell-step [16 18 24] 16 1) => [18 20 24]
-    "steps 4 kg apart above 28"
-    (sut/bell-step [28] 28 1) => [32]
-    "moves an odd size to the nearest size in that direction"
-    (sut/bell-step [13] 13 1) => [14]
-    "returns nil past the heaviest size"
-    (sut/bell-step [48] 48 1) => nil
-    "returns nil below the lightest size"
-    (sut/bell-step [4] 4 -1) => nil))
-
-(specification {:covers {`winterval.engine/bell-add "e3311e,2bb329"}} "bell-add"
-  (assertions
-    "adds the next size above the heaviest"
-    (sut/bell-add [16 24]) => [16 24 26]
-    "adds the heaviest size not owned when the top is taken"
-    (sut/bell-add [44 48]) => [40 44 48]
-    "returns nil when every size is owned"
-    (sut/bell-add sut/bell-sizes) => nil))
+(specification {:covers {`winterval.engine/starter-setup "5b8f74,281a30"}} "starter-setup"
+  (let [s  (sut/starter-setup [[:kb/swing true] [:kb/press false]] [:fri :mon] [20 12 16])
+        [swing press] (get-in s [:setup/groups 0 :setup/lifts])]
+    (assertions
+      "makes one training day"
+      (count (:setup/groups s)) => 1
+      "puts the two weekdays in week order"
+      (get-in s [:setup/groups 0 :setup/days]) => [:mon :fri]
+      "keeps the lifts in the order picked"
+      (mapv :lift/exercise [swing press]) => [:kb/swing :kb/press]
+      "starts a grind on the two lightest bells"
+      ((juxt :lift/light-kg :lift/heavy-kg) press) => [12 16]
+      "starts a ballistic one bell up when there are three or more"
+      ((juxt :lift/light-kg :lift/heavy-kg) swing) => [16 20]
+      "starts a ballistic on the two lightest when there are only two"
+      (get-in (sut/starter-setup [[:kb/swing true]] [:tue :sat] [16 24]) [:setup/groups 0 :setup/lifts 0 :lift/light-kg]) => 16)))
 
 ;; --- Cycle completion --------------------------------------------------------
 

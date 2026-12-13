@@ -30,7 +30,7 @@
 (def quickstart
   "What the ? screen leads with: one short line per step, readable at a
   glance mid-workout. `sections` below is the full guide, folded under it."
-  ["First: Weeks → Change plan. Pick lifts, bells, days."
+  ["First open: three steps pick your bells, lifts and days."
    "Today shows your next session, one lift per tab."
    "Tap Start timer. Ticks count you in; go on the beep."
    ;; non-breaking space: the mark never wraps away from its word
@@ -93,21 +93,21 @@
             "Sessions always run in order onto your training weekdays. Miss one and it waits; train on an extra day and the next session comes forward. Later ones assume Done, so a Partial lift or a missed day moves them back."
             "Change plan shows each training day as a card. Tap two weekday chips to put it on them; a chip with a small number belongs to that other day, and tapping it moves the weekday here."
             "Each lift row shows its bell on the A and B weekday, so you see HEAVY and LIGHT swap. Tap a lift to pick its exercise, variation and bells; + Add a lift and + Add training day add more."
-            "Shape › starts from how many training days, lifts per day and which weekdays, keeping lifts you already picked. A plan with nothing logged opens there."
+            "Shape › starts from how many training days, lifts per day and a common weekday layout, keeping lifts you already picked; then tap any weekdays on each day's card."
             "Save stays at the bottom of the screen, with what saving does above it. Other weekdays or bells, or a like-for-like variation (dead clean for clean), keep progress; a different exercise starts a new plan today. Anything to fix shows too."
             "The phone's back gesture steps back through the tabs you opened, and closes Change plan as Cancel does. With changes not saved yet, Change plan stays open: Save plan, or Cancel to drop them."
             "Under Change plan, Earlier plans lists every plan before this one with its dates, lifts and sessions, newest first. Show closes the editor on that plan's last week."]}
    {:id    :settings
     :tab   :settings
     :title (tab-label :settings)
-    :items ["Bells you own: the plan editor offers these. ▼ and ▲ change a bell to the next size, − removes it, + Add adds the next size up. A bell your plan uses changes in Change plan."
+    :items ["Bells: tap each size you have, tap again to drop it; the plan editor offers these. A bell marked • is in your plan: change it in Change plan first."
             "Rest between sets for each lift, and timer beep and vibration."
             (str "Theme: " (str/join ", " (map second v/themes)) ". Match phone follows your phone's light or dark setting.")
             (str "Backup and restore: your data lives only on this phone. " (:button v/backup-nudge)
                  " opens the share sheet to save a backup file to Drive, email or another app; on a computer it downloads the file. Copy text copies it instead.")
             "To restore, choose a backup file (the file picker can open Drive) or paste the text. Restoring replaces this phone's data; ↶ takes it back."
             "Above Backup, a line says whether the phone has agreed to keep your data when it runs low on space. It can only agree when the app is opened over https, as at https://gym.local."
-            "Reset everything starts over; the ↶ button in the top bar can still take it back."]}
+            "Reset everything starts over with the welcome steps; the ↶ button in the top bar can still take it back."]}
    {:id    :undo
     :title "Undo"
     :items ["The ↶ button in the top bar takes back the last change of any kind: a log, a run of set adjustments on one lift, a setting, a new plan."

@@ -129,11 +129,16 @@
    :choice      {:class ["h-auto" "min-h-11" "justify-start!" "whitespace-normal!" "py-2" "text-left"]}
    :lift-edit   {:class ["grid" "gap-3" "rounded-lg" "bg-muted" "p-3"]}
    :two-col     {:class ["grid" "grid-cols-2" "gap-3"]}
-   :bell-list   {:class ["grid" "gap-2"]}
-   :bell-row    {:class ["flex" "items-center" "gap-2" "rounded-lg" "border" "py-1.5" "pl-3" "pr-1.5"]}
-   :bell-kg     {:class ["shrink-0" "whitespace-nowrap" "text-lg" "font-semibold"]}
-   :bell-note   {:class ["whitespace-nowrap" "text-xs" "text-muted-foreground"]}
-   :bell-btns   {:class ["ml-auto" "flex" "gap-1.5"]}
+   :bell-grid   {:class ["grid" "grid-cols-6" "gap-1.5"]}
+   :welcome-lifts {:class ["grid" "grid-cols-2" "gap-1.5"]}
+   :welcome-nav {:class ["flex" "items-center" "justify-between" "gap-3"]}
+   ;; fully custom, per the progress guide: appearance none, no UA border,
+   ;; clipped to its radius; the bar in the app's pick colour
+   :welcome-progress {:class ["block" "h-2" "w-full" "appearance-none" "overflow-clip" "rounded-full" "border-0"
+                              "bg-muted" "[&::-webkit-progress-bar]:bg-muted"
+                              "[&::-webkit-progress-value]:bg-[var(--pick)]"
+                              "[&::-moz-progress-bar]:bg-[var(--pick)]"]}
+   :sr-only     {:class ["sr-only"]}
    :stepper-value {:class ["w-10" "text-center" "text-2xl" "font-semibold"]}
    :tiles       {:class ["grid" "grid-cols-3" "gap-3"]}
    :tile        {:class ["grid" "content-start" "gap-0.5" "rounded-xl" "border" "bg-card" "px-2.5" "py-2"]}
@@ -191,6 +196,10 @@
    :tap         {:class ["min-h-11" "rounded-md" "border" "px-1" "text-sm" "font-medium" "tabular-nums"]}
    :tap-on      {:class ["border-transparent" "bg-primary" "text-primary-foreground"]}
    :tap-free    {:class ["bg-background" "hover:bg-muted"]}
+   ;; a label wrapping a hidden checkbox: the focus ring shows on the chip
+   :check-chip  {:class ["flex" "flex-col" "items-center" "justify-center" "cursor-pointer" "select-none"
+                         "has-focus-visible:ring-2" "has-focus-visible:ring-ring" "has-focus-visible:ring-offset-2"
+                         "has-disabled:cursor-default"]}
    :tap-off     {:class ["border-transparent" "bg-muted" "text-muted-foreground" "opacity-60"]}
    :seg         {:class ["grid" "grid-cols-3" "gap-1" "rounded-lg" "bg-muted" "p-1"]}
    ;; every segment sets aria-pressed "true" or "false": the muted text keys
@@ -215,6 +224,8 @@
    :chip-name   {:class ["min-w-0" "grow" "truncate" "text-left"]}
    :chip-kg     {:class ["shrink-0" "tabular-nums" "text-muted-foreground"]}
    :head-line   {:class ["text-lg" "font-semibold" "leading-tight"]}
+   ;; a heading focused by script so screen readers start there: no ring
+   :focus-target {:class ["outline-none"]}
    :lift-chip-tap {:class ["min-h-11" "hover:bg-muted"]}
    ;; the selected week's days in the month calendar
    :cal-week    {:class ["rounded-md" "bg-muted"]}
@@ -813,6 +824,16 @@
                 :aria-label aria :on {:click actions}})
    label])
 
+(defn- check-chip
+  "A native checkbox drawn as a chip, for picking several of a set: the
+  label is the chip, the box is visually hidden but still the control
+  (keyboard, screen readers, form semantics). `off?` locks it as it is."
+  [{:keys [on? off? label key name]} actions]
+  [:label (sx [:tap :check-chip (if on? :tap-on :tap-free)] {:replicant/key (str key)})
+   [:input {:type "checkbox" :class ["sr-only"] :name name :value (if (keyword? key) (clojure.core/name key) (str key))
+            :checked (boolean on?) :disabled (boolean off?) :on {:change actions}}]
+   label])
+
 (defn- lift-editor
   "Pickers for lift `i` of training day `g`: exercise, variation, then the
   light and heavy bell, each one tap."
@@ -1378,41 +1399,34 @@
 
 ;; --- Settings ----------------------------------------------------------------
 
+(defn- bell-picker
+  "Every bell size as a chip: tap one to have it, tap again to drop it.
+  `locked` bells stay on (the plan uses them); `act` gives a size's actions."
+  [owned locked act]
+  [:fieldset (sx :stack-xs)
+   [:legend (sx :strong-sm) "Bells you have"]
+   [:div (sx :bell-grid)
+    (for [kg (sort (distinct (concat e/bell-sizes owned)))
+          :let [lock? (boolean (locked kg))]]
+      (check-chip {:key kg :name "bells" :on? (some #{kg} owned) :off? lock?
+                   :label (list kg [:span (sx :sr-only) " kg" (when lock? ", in your plan")]
+                                (when lock? [:span (sx :chip-sub {:aria-hidden true}) "•"]))}
+                  (act kg)))]])
+
 (defn- bells-card [state]
   (let [{:athlete/keys [bells-kg]} (:athlete state)
         used (set (map :track/kg (vals (:cycle/tracks (cycle* state)))))]
     (ui/card {}
       (ui/card-header {}
         (ui/card-title {} "Bells")
-        (ui/card-description {} "The plan editor offers these. Which bell each lift uses is set in Change plan, on the Weeks tab."))
+        (ui/card-description {} "Tap each bell you have, in kg. The plan editor offers these."))
       (ui/card-content (sx :content-gap)
-        [:div (sx :strong-sm) "Bells you own"]
-        ;; one row per bell: ▼ ▲ step it to the next size not owned, − drops
-        ;; it; a bell the plan uses stays put (change it in Change plan)
-        [:ul (sx :bell-list (merge {:aria-label "Bells you own"} (error-attrs state :bells)))
-         (for [kg bells-kg
-               :let [used?   (used kg)
-                     lighter (e/bell-step bells-kg kg -1)
-                     heavier (e/bell-step bells-kg kg 1)
-                     step    (fn [label glyph to]
-                               (ui/button {:variant :outline :size :icon :aria-label (str label " than " kg " kg")
-                                           :disabled (or used? (nil? to))
-                                           :on {:click [[:bells/set to]]}}
-                                          glyph))]]
-           [:li (sx :bell-row {:replicant/key (str kg)})
-            [:span (sx :bell-kg) [:span (sx :num) kg] " kg"]
-            (when used? [:span (sx :bell-note) "in your plan"])
-            [:span (sx :bell-btns)
-             (step "Lighter" "▼" lighter)
-             (step "Heavier" "▲" heavier)
-             (ui/button {:variant :outline :size :icon :aria-label (str "Remove " kg " kg")
-                         :disabled (or used? (= 1 (count bells-kg)))
-                         :on {:click [[:bells/set (vec (remove #{kg} bells-kg))]]}}
-                        "−")]])]
+        (bell-picker bells-kg used
+                     (fn [kg] [[:bells/set (if (some #{kg} bells-kg)
+                                             (vec (remove #{kg} bells-kg))
+                                             (vec (sort (conj bells-kg kg))))]]))
         (field-error state :bells)
-        (when-let [more (e/bell-add bells-kg)]
-          (let [kg (first (remove (set bells-kg) more))]
-            (ui/button {:variant :outline :on {:click [[:bells/set more]]}} "+ Add " kg " kg")))
+        [:p (sx :muted-xs) "• is in your plan: change it in Change plan first."]
         (ui/button {:variant :outline :on {:click [[:tab :weeks] [:plan/edit]]}} "Change plan")))))
 
 (defn- schedule-card [state]
@@ -1560,7 +1574,68 @@
         [:div (sx :between {:replicant/key k})
          [:dt [:kbd (sx :kbd) k]] [:dd (sx :muted) what]])])])
 
+(defn- welcome-view
+  "First run: three steps, each a few taps, then a plan built from them.
+  Everything here can be changed later in Settings and Change plan. Each
+  step is a form whose submit is Next, its choices native checkboxes in a
+  fieldset; focus moves to the step's heading (Modern Web Guidance, forms:
+  multi-page forms)."
+  [{{:keys [step bells fams days]} :welcome}]
+  (let [[title lead legend body ready?]
+        (case step
+          0 ["Your kettlebells"
+             "Tap each bell you have. Pick at least two: a lighter and a heavier one."
+             nil
+             (bell-picker bells #{} (fn [kg] [[:welcome/bell kg]]))
+             (>= (count bells) 2)]
+          1 ["What to train"
+             "Pick 1 to 3 lifts. You do them together on each training day."
+             "Lifts"
+             [:div (sx :welcome-lifts)
+              (for [{:family/keys [id name]} m/families
+                    :let [on? (some #{id} fams)]]
+                (check-chip {:key id :name "lifts" :on? on? :off? (and (= 3 (count fams)) (not on?))
+                             :label [:span (sx :inline) (fam-icon id) name]}
+                            [[:welcome/fam id]]))]
+             (seq fams)]
+          2 ["Your training days"
+             "Pick any two weekdays. One is heavy, the other light, and they swap each week."
+             "Training days"
+             [:div (sx :chips)
+              (for [[wd nm] weekdays]
+                (check-chip {:key (name wd) :name "days" :on? (some #{wd} days)
+                             :label (list (subs nm 0 3) [:span (sx :sr-only) (subs nm 3)])}
+                            [[:welcome/day wd]]))]
+             (= 2 (count days))])
+        next-actions (if (= 2 step) [[:welcome/done]] [[:welcome/step (inc step)]])]
+    [:main (sx [:shell :shell-page])
+     [:header (sx :nav-bar)
+      [:h1 (sx :screen-title) "Welcome"]]
+     [:div (sx :stack-xs)
+      [:label (sx :muted-xs {:for "welcome-progress"}) (str "Step " (inc step) " of 3")]
+      [:progress (sx :welcome-progress {:id "welcome-progress" :value (inc step) :max 3})]]
+     [:form (sx [:panel :panel-plain :stack-tight] {:replicant/key (str "step-" step) :on {:submit next-actions}})
+      [:h2 (sx [:head-line :focus-target] {:tabindex -1 :replicant/on-mount (fn [{:replicant/keys [node]}] (.focus node))})
+       title]
+      [:p (sx :muted) lead]
+      (if legend
+        [:fieldset (sx :stack-xs) [:legend (sx :sr-only) legend] body]
+        body)
+      [:div (sx :welcome-nav)
+       (if (zero? step)
+         (ui/button {:type "button" :variant :ghost :on {:click [[:welcome/skip]]}} "Skip: try a sample plan")
+         (ui/button {:type "button" :variant :outline :on {:click [[:welcome/step (dec step)]]}} "Back"))
+       (ui/button {:type "submit" :disabled (not ready?)} (if (= 2 step) "Start training" "Next"))]]
+     [:p (sx :muted-xs) "You can change all of this later: bells in Settings, lifts and days in Weeks → Change plan."]]))
+
+(declare app-main)
+
 (defn app [state]
+  (if (:welcome state)
+    (welcome-view state)
+    (app-main state)))
+
+(defn- app-main [state]
   ;; Today clears only the tab bar, so a lift fits one screen without
   ;; scrolling; a toast may cover the bottom of it for a moment
   [:main (sx [:shell (if (= :today (:tab state)) :shell-today :shell-page)])

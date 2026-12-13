@@ -23,8 +23,8 @@
     "a calendar term reads as its mark then its legend word"
     (sut/cal-term :open) => "… In progress"))
 
-(specification {:covers {`winterval.guide/sections "bbfbea"
-                         `winterval.guide/text "9dbbe3,9dd970"
+(specification {:covers {`winterval.guide/sections "49f87f"
+                         `winterval.guide/text "9dbbe3,0d4a93"
                          `winterval.vocab/tabs "5d26c2"
                          `winterval.vocab/outcomes "0509ba"
                          `winterval.vocab/cal-marks "3c281d"
@@ -45,7 +45,7 @@
     "keeps every line short enough to scan (under 240 characters)"
     (every? #(< (count %) 240) (mapcat :items sut/sections)) => true))
 
-(specification {:covers {`winterval.guide/quickstart "30d0cb"}} "quickstart"
+(specification {:covers {`winterval.guide/quickstart "bfc766"}} "quickstart"
   (assertions
     "is at most 7 steps, so it fits one phone screen"
     (<= (count sut/quickstart) 7) => true
@@ -54,10 +54,10 @@
     "says how to log a lift, with the button's own mark and word"
     (boolean (some #(str/includes? (str/replace % (char 160) \space) (sut/outcome-term :done))
                    sut/quickstart)) => true
-    "covers setting up the plan, adjusting sets, undo and missed days"
-    (every? (fn [w] (some #(str/includes? % w) sut/quickstart)) ["Change plan" "−" "↶" "Missed"]) => true
-    "starts with the plan, since everything else follows from it"
-    (str/includes? (first sut/quickstart) "Change plan") => true))
+    "covers the first-run setup, adjusting sets, undo and missed days"
+    (every? (fn [w] (some #(str/includes? % w) sut/quickstart)) ["First open" "−" "↶" "Missed"]) => true
+    "starts with the welcome steps, since everything else follows from them"
+    (str/includes? (first sut/quickstart) "First open") => true))
 
 (specification {:covers {`winterval.vocab/tab-aliases "bfe23c"}} "tab-aliases"
   (assertions

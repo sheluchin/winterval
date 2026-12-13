@@ -905,26 +905,21 @@
   "Kettlebell sizes sold in kg: 2 kg apart to 28, then 4 kg apart."
   [4 6 8 10 12 14 16 18 20 22 24 26 28 32 36 40 44 48])
 
-(>defn bell-step
-  "Owned bells with `kg` swapped for the next size lighter (dir -1) or
-  heavier (dir 1) that isn't owned yet; nil when there's none."
-  [owned kg dir]
-  [[:vector ::ms/kg] ::ms/kg [:enum -1 1] => [:maybe [:vector ::ms/kg]]]
-  (let [others (disj (set owned) kg)
-        sizes  (if (pos? dir) (filter #(> % kg) bell-sizes) (reverse (filter #(< % kg) bell-sizes)))]
-    (when-let [to (first (remove others sizes))]
-      (vec (sort (conj others to))))))
-
-(>defn bell-add
-  "Owned bells plus the next size above the heaviest, or else the heaviest
-  size not owned; nil when every size is owned."
-  [owned]
-  [[:vector ::ms/kg] => [:maybe [:vector ::ms/kg]]]
-  (let [taken (set owned)
-        top   (reduce max 0 owned)
-        free  (remove taken bell-sizes)]
-    (when-let [to (or (first (filter #(> % top) free)) (last free))]
-      (vec (sort (conj taken to))))))
+(>defn starter-setup
+  "A first plan from the welcome steps: one training day on two weekdays
+  with `lifts` ([exercise-id ballistic?] each). Grinds start on your two
+  lightest bells; ballistics, usually swung heavier, one bell up when you
+  have three or more."
+  [lifts days bells]
+  [[:vector {:min 1 :max 3} [:tuple :keyword :boolean]] [:vector {:min 2} ::ms/weekday] [:vector {:min 2} ::ms/kg] => ::ms/setup]
+  (let [b (vec (sort (distinct bells)))
+        pair (fn [ballistic?] (if (and ballistic? (>= (count b) 3)) [(b 1) (b 2)] [(b 0) (b 1)]))]
+    {:setup/groups
+     [{:setup/lifts (mapv (fn [[ex ballistic?]]
+                            (let [[l h] (pair ballistic?)]
+                              {:lift/exercise ex :lift/light-kg l :lift/heavy-kg h}))
+                          lifts)
+       :setup/days  (vec (take 2 (sort-by (partial index-of weekday-order) (distinct days))))}]}))
 
 ;; --- Cycle completion --------------------------------------------------------
 

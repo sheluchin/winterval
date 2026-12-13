@@ -50,7 +50,7 @@
   (let [raw    (try (.getItem js/localStorage storage-key) (catch :default _ nil))
         parsed (try (some-> raw reader/read-string upgrade) (catch :default _ nil))]
     (cond
-      (nil? raw)      {:athlete m/athlete}
+      (nil? raw)      {:athlete m/athlete :new? true}
       (valid? parsed) {:athlete (update parsed :athlete/prefs #(or % (:athlete/prefs m/athlete)))}
       :else           {:athlete m/athlete :unreadable raw})))
 
@@ -77,13 +77,13 @@
   (or (some-> (js/document.querySelector "meta[name=winterval-build]") (.getAttribute "content"))
       "dev"))
 
+(def welcome-start
+  "The first-run steps' empty answers: shown when the phone has no saved
+  data, view state only until Start."
+  {:step 0 :bells [] :fams [] :days []})
+
 (defonce !state
-  (atom (let [{:keys [athlete unreadable]} (load-athlete)]
-          (cond-> {:athlete athlete :tab (initial-tab) :now (js/Date.now) :undo () :rev 0
-                   :build (build-id) :backup/last (load-backed-up)}
-            unreadable (assoc :unreadable unreadable
-                              :toast {:text "Saved data couldn't be read, so the app started fresh. Your old data is in Settings → Unreadable data."
-                                      :until (+ (js/Date.now) 20000)})))))
+  (atom (let [{:keys [athlete unreadable new?]} (load-athlete)] (cond-> {:athlete athlete :tab (initial-tab) :now (js/Date.now) :undo () :rev 0 :build (build-id) :backup/last (load-backed-up)} new? (assoc :welcome welcome-start) unreadable (assoc :unreadable unreadable :toast {:text "Saved data couldn't be read, so the app started fresh. Your old data is in Settings → Unreadable data." :until (+ (js/Date.now) 20000)})))))
 
 (defn save! [athlete]
   (try (.setItem js/localStorage storage-key (pr-str athlete)) nil
@@ -283,9 +283,12 @@
      :lifts  (min 3 (max 1 (apply max 1 (map (comp count :setup/lifts) gs))))
      :layout (or (first (keep-indexed (fn [i l] (when (= l (mapv :setup/days gs)) i)) (e/layouts n))) 0)}))
 
-(defn- fresh? [state]
-  (and (empty? (get-in state [:athlete :athlete/log]))
-       (empty? (get-in state [:athlete :athlete/history]))))
+(defn- toggle-in
+  "`v` with `x` taken out, or added at the end while it has fewer than `cap`."
+  [v x cap]
+  (cond (some #{x} v)    (vec (remove #{x} v))
+        (< (count v) cap) (conj v x)
+        :else             v))
 
 (defn handle [state [action & args]]
   (case action
@@ -465,8 +468,8 @@
                      (toast "New cycle started with heavier bells."))
                  state))
 
-    ;; the bells card computes the new list (engine/bell-step, bell-add);
-    ;; it disables changes to bells the plan uses, and this guards it
+    ;; the bell picker computes the new list; it locks bells the plan
+    ;; uses, and this guards it
     :bells/set (let [kgs     (vec (first args))
                      used    (set (map :track/kg (vals (:cycle/tracks (v/cycle* state)))))
                      missing (remove (set kgs) (sort used))]
@@ -505,13 +508,12 @@
                      (toast (str "Theme: " (v/theme-label t) "."))))
 
     ;; --- plan editor: the draft is view state; only :plan/save touches the athlete
-    ;; a plan with nothing logged yet opens on the shape picker: building
-    ;; from scratch starts with how many days and lifts
+    ;; always opens on the day cards, where any weekdays can be tapped;
+    ;; first-run setup is the welcome steps, Shape › is there to rebuild
     :plan/edit   (let [draft (e/cycle-setup (v/cycle* state))]
                    (-> state
                        (assoc :plan/draft draft)
-                       (cond-> (fresh? state) (assoc :plan/shape (draft-shape draft)))
-                       (dissoc :plan/open :plan/unsaved)
+                       (dissoc :plan/open :plan/shape :plan/unsaved)
                        (update :errors dissoc :plan)))
     :plan/cancel (-> state (dissoc :plan/draft :plan/open :plan/shape :plan/unsaved) (update :errors dissoc :plan))
     ;; back with unsaved changes keeps the editor open; its footer says so
@@ -605,8 +607,29 @@
                                                        (if (open id) (disj open id) (conj open id)))))
 
     :reset (if (js/confirm "Delete all history and start over? You can undo this right after.")
-             (-> state (assoc :athlete m/athlete) (dissoc :summary) (toast "Everything reset."))
+             (-> state (assoc :athlete m/athlete :welcome welcome-start) (dissoc :summary) (toast "Everything reset."))
              state)
+
+    ;; --- welcome: three taps-only steps on first run, then a plan
+    :welcome/bell (update-in state [:welcome :bells] toggle-in (first args) 99)
+    :welcome/fam  (update-in state [:welcome :fams] toggle-in (first args) 3)
+    ;; a third weekday replaces the one picked first
+    :welcome/day  (update-in state [:welcome :days]
+                             #(let [v (toggle-in % (first args) 3)] (if (> (count v) 2) (subvec v 1) v)))
+    :welcome/step (assoc-in state [:welcome :step] (first args))
+    :welcome/skip (-> state (dissoc :welcome) (assoc :tab :today))
+    :welcome/done
+    (let [{:keys [bells fams days]} (:welcome state)
+          lifts (mapv (fn [f] (let [fam (some #(when (= f (:family/id %)) %) m/families)]
+                                [(:exercise/id (first (:family/variations fam))) (= :ballistic (:family/kind fam))]))
+                      fams)
+          kgs   (vec (sort bells))
+          ath   (assoc (:athlete state) :athlete/bells-kg kgs)
+          {:keys [athlete]} (e/change-plan m/exercises ath (e/starter-setup lifts days kgs) (today-date))]
+      (-> state
+          (assoc :athlete athlete :tab :today)
+          (dissoc :welcome)
+          (toast "Your plan is ready. Change it any time in Weeks → Change plan.")))
 
     :import (let [x (try (upgrade (reader/read-string (first args))) (catch :default _ nil))]
               (if (valid? x)
@@ -722,7 +745,8 @@
   (let [^js ev dom-event
         link?  (= "A" (some-> ev .-currentTarget .-tagName))]
     (when-not (and link? (or (.-ctrlKey ev) (.-metaKey ev) (.-shiftKey ev) (.-altKey ev)))
-      (when link? (.preventDefault ev))
+      ;; links (the tab bar) and form submits (the welcome steps) stay in the app
+      (when (or link? (= "submit" (.-type ev))) (.preventDefault ev))
       (run-actions! (interpolate dom-event actions))))
   (when (some #(= :week/reveal (first %)) actions)
     (js/requestAnimationFrame
