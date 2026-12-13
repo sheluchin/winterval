@@ -189,11 +189,29 @@
 
 (defonce !wake (atom nil))
 
-(defn wake-lock! [on?]
+(defn wake-lock!
+  "Keep the screen on while a timer runs, or let it sleep. The browser drops
+  the lock whenever the page is hidden; its release event then clears
+  `!wake`, so `_wake-on-return` can ask again. A lock granted after the timer
+  stopped is let go at once."
+  [on?]
   (if on?
-    (when-let [wl (.-wakeLock js/navigator)]
-      (-> (.request wl "screen") (.then #(reset! !wake %)) (.catch (fn [_]))))
-    (when-let [l @!wake] (.release l) (reset! !wake nil))))
+    (when-let [wl (and (nil? @!wake) (.-wakeLock js/navigator))]
+      (-> (.request wl "screen")
+          (.then (fn [s]
+                   (if-not (:timer @!state)
+                     (.release s)
+                     (do (reset! !wake s)
+                         (.addEventListener s "release"
+                                            #(when (identical? s @!wake) (reset! !wake nil)))))))
+          (.catch (fn [_]))))
+    (when-let [l @!wake] (reset! !wake nil) (.release l))))
+
+(defonce _wake-on-return
+  ;; Back in the app mid-timer: the lock was dropped while it was hidden.
+  (.addEventListener js/document "visibilitychange"
+                     #(when (and (= "visible" js/document.visibilityState) (:timer @!state))
+                        (wake-lock! true))))
 
 ;; --- Action helpers ----------------------------------------------------------
 
