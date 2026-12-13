@@ -187,6 +187,13 @@
                         :font-weight (if sel? 700 400) :fill (ink (if sel? :strong :label))
                         :class ["tabular-nums"]}
                  (str ef)])]))))
+      ;; the picked week: a soft band behind everything, down through the
+      ;; effort strip, rather than an outline over the bars
+      (keep-indexed (fn [i {:keys [start]}]
+                      (when (= start selected)
+                        [:rect {:replicant/key "sel" :x (x-of i) :y (- top 2) :width band
+                                :height (- h top 16) :rx 4 :fill (ink :grid) :fill-opacity 0.7}]))
+                    weeks)
       (for [v [0 (/ top-v 2) top-v] :let [yv (y v)]]
         [:g {:replicant/key (str "t" v)}
          [:line {:x1 left :x2 (- w right) :y1 yv :y2 yv :stroke (ink :grid) :stroke-width 1}]
@@ -205,9 +212,6 @@
            [:path {:d (column-path x bar-w yd base (zero? planned)) :fill (ink :done)}])
          (when (pos? planned)
            [:path {:d (column-path x bar-w yp (- yd gap*) true) :fill (ink :planned)}])
-         (when sel?
-           [:rect {:x (x-of i) :y (- top 2) :width band :height (- base top -2) :rx 3
-                   :fill "none" :stroke (ink :strong) :stroke-width 1}])
          (when first-of-month?
            [:text {:x (x-of i) :y (- h 5) :font-size 11 :fill (ink :label)}
             (subs (month-names (dec m)) 0 3)])
