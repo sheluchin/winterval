@@ -95,6 +95,7 @@
             "Each lift row shows its bell on the A and B weekday, so you see HEAVY and LIGHT swap. Tap a lift to pick its exercise, variation and bells; + Add a lift and + Add training day add more."
             "Shape › starts from how many training days, lifts per day and which weekdays, keeping lifts you already picked. A plan with nothing logged opens there."
             "Save stays at the bottom of the screen, with what saving does above it. Other weekdays or bells, or a like-for-like variation (dead clean for clean), keep progress; a different exercise starts a new plan today. Anything to fix shows too."
+            "The phone's back gesture steps back through the tabs you opened, and closes Change plan as Cancel does. With changes not saved yet, Change plan stays open: Save plan, or Cancel to drop them."
             "Under Change plan, Earlier plans lists every plan before this one with its dates, lifts and sessions, newest first. Show closes the editor on that plan's last week."]}
    {:id    :settings
     :tab   :settings

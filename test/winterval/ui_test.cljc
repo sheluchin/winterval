@@ -29,7 +29,7 @@
         :when (> (count hits) 1)]
     [component opts fam hits]))
 
-(specification {:covers {`winterval.ui/recipes "ed60e6"}} "recipes"
+(specification {:covers {`winterval.ui/recipes "e7b66b"}} "recipes"
   (assertions
     "never set the same CSS property twice for any option combination (no tailwind-merge)"
     (conflicts) => []))

@@ -22,6 +22,7 @@
             [winterval.model :as m]
             [winterval.guide :as guide]
             [winterval.icons :as icons]
+            [winterval.nav :as nav]
             [winterval.timer :as t]
             [winterval.ui :as ui]
             [winterval.vocab :as voc]))
@@ -948,6 +949,9 @@
                [:p (sx :strong-sm) "Fix " (count errs) (if (= 1 (count errs)) " thing" " things") " to save:"]
                (for [msg errs] [:p (sx :error {:replicant/key msg :role nil}) msg])]
               (save-note state draft))
+            ;; back was pressed with changes not saved: the editor stayed open
+            (when (:plan/unsaved state)
+              [:p (sx :strong-sm {:role "status"}) "Not saved yet. Save plan, or Cancel to drop the changes."])
             [:div (sx :inline)
              (ui/button {:variant :ghost :on {:click [[:plan/cancel]]}} "Cancel")
              (ui/button (sx :grow {:size :lg :disabled (boolean (seq errs)) :on {:click [[:plan/save]]}})
@@ -1514,5 +1518,5 @@
      (ui/tabs-list {}
        (for [[k label] tabs]
          (ui/tab-trigger {:replicant/key (name k) :active? (= k (:tab state))
-                          :on {:click [[:tab k]]}}
+                          :href (nav/href k) :on {:click [[:tab k]]}}
                          label)))]]])

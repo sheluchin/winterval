@@ -86,15 +86,19 @@
    {:base {:aria-label "Sections"
            :class ["inline-flex" "min-h-14" "w-full" "items-stretch" "rounded-lg" "bg-muted" "p-1"
                    "text-muted-foreground"]}}
+   ;; a link (<a href="?tab=...">): the tab bar is page navigation, not ARIA tabs
    :tab-trigger
-   {:base    {:type  "button"
-              :class ["inline-flex" "flex-1" "cursor-pointer" "items-center" "justify-center" "gap-1.5"
-                      "rounded-md" "border" "px-1" "py-1" "text-base" "font-medium"
+   {:base    {:class ["relative" "inline-flex" "flex-1" "cursor-pointer" "items-center" "justify-center" "gap-1.5"
+                      "rounded-md" "border" "px-1" "py-1" "text-base"
                       "whitespace-nowrap" "transition-[color,box-shadow]"
                       focus-ring "focus-visible:outline-offset-0"]}
-    :active? {false {:class ["border-transparent" "text-muted-foreground" "hover:text-foreground"]}
+    ;; the current tab is told by shape too, not colour alone: bolder, with
+    ;; a bar under its word
+    :active? {false {:class ["border-transparent" "font-medium" "text-muted-foreground" "hover:text-foreground"]}
               true  {:aria-current "page"
-                     :class ["border-input" "bg-background" "text-foreground" "shadow-sm"]}}
+                     :class ["border-input" "bg-background" "font-semibold" "text-foreground" "shadow-sm"
+                             "after:absolute" "after:inset-x-5" "after:bottom-1" "after:h-0.5"
+                             "after:rounded-full" "after:bg-current"]}}
     :default {:active? false}}})
 
 ;;; Merging attribute maps
@@ -145,6 +149,6 @@
 (def select           (el :select :select))
 (def label            (el :label :label))
 (def tabs-list        (el :nav :tabs-list))
-(def tab-trigger      (el :button :tab-trigger))
+(def tab-trigger      (el :a :tab-trigger))
 (defn input [props] [:input (attrs :input props)])
 (defn textarea [props] [:textarea (attrs :textarea props)])

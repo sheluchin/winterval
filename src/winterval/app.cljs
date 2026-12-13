@@ -6,6 +6,7 @@
             [winterval.engine :as e]
             [winterval.malli-specs :as ms]
             [winterval.model :as m]
+            [winterval.nav :as nav]
             [winterval.timer :as t]
             [winterval.views :as v]
             [winterval.vocab :as voc]))
@@ -62,10 +63,13 @@
   (let [d (try (.getItem js/localStorage backed-up-key) (catch :default _ nil))]
     (when (ms/validate ::ms/backed-up d) d)))
 
-(defn initial-tab []
-  (let [t (some-> (js/URLSearchParams. (.-search js/location)) (.get "tab") keyword)
-        t (get voc/tab-aliases t t)]
-    (if (v/screens t) t :today)))
+(defn url-place
+  "The place (winterval.nav) a URL names: ?tab= and &edit=plan."
+  [url]
+  (let [ps (.-searchParams (js/URL. url (.-href js/location)))]
+    (nav/from-params (.get ps "tab") (.get ps "edit"))))
+
+(defn initial-tab [] (:tab (url-place (.-href js/location))))
 
 (defn build-id
   "The release stamp `bb release` writes into index.html; \"dev\" otherwise."
@@ -514,9 +518,11 @@
                    (-> state
                        (assoc :plan/draft draft)
                        (cond-> (fresh? state) (assoc :plan/shape (draft-shape draft)))
-                       (dissoc :plan/open)
+                       (dissoc :plan/open :plan/unsaved)
                        (update :errors dissoc :plan)))
-    :plan/cancel (-> state (dissoc :plan/draft :plan/open :plan/shape) (update :errors dissoc :plan))
+    :plan/cancel (-> state (dissoc :plan/draft :plan/open :plan/shape :plan/unsaved) (update :errors dissoc :plan))
+    ;; back with unsaved changes keeps the editor open; its footer says so
+    :plan/unsaved (assoc state :plan/unsaved true)
     :plan/set-lift (let [[g i k v] args]
                      (assoc-in state [:plan/draft :setup/groups g :setup/lifts i k]
                                (cond (= k :lift/exercise) (keyword "kb" (name (keyword v)))
@@ -588,7 +594,7 @@
             state
             (-> state
                 (assoc :athlete athlete)
-                (dissoc :plan/draft :plan/open :plan/shape :summary :week/selected :cal/month)
+                (dissoc :plan/draft :plan/open :plan/shape :plan/unsaved :summary :week/selected :cal/month)
                 (update :errors dissoc :plan)
                 (toast (case kind
                          :same "No changes to save."
@@ -641,29 +647,90 @@
                     %)
                  actions))
 
+(defn- apply-actions
+  "The state after `actions`; any change to the athlete becomes one undo
+  step. A run of set adjustments on one lift is a single step, so Undo takes
+  back the whole run rather than one tap."
+  [before actions]
+  (let [after    (reduce handle before actions)
+        [a id s] (first actions)
+        adjusting (when (and (= :adjust a) (= 1 (count actions))) [id s])]
+    (cond-> (assoc after :adjusting adjusting)
+      (and (not= (:athlete before) (:athlete after))
+           (not-any? #(= :undo (first %)) actions)
+           (not (and adjusting (= adjusting (:adjusting before)))))
+      (update :undo #(take undo-depth (cons (:athlete before) %))))))
+
+;; --- History: the back gesture steps through tabs and closes Change plan ---
+;; Each entry's URL is its place (winterval.nav); its state remembers the
+;; place it was pushed from, so closing the editor can go back to it.
+
+(defn- place-url [place]
+  (str (.-pathname js/location) (nav/search place)))
+
+(defn- entry-prev []
+  (some-> (.-state js/history) (unchecked-get "prev") reader/read-string))
+
+(defn- record-history!
+  "The history entry for a move made in the app; see nav/step."
+  [before after]
+  (let [b (nav/place before)
+        a (nav/place after)]
+    (when-let [[op place] (nav/step (entry-prev) b a)]
+      (case op
+        :back    (.back js/history)
+        :replace (.replaceState js/history (.-state js/history) "" (place-url place))
+        :push    (.pushState js/history #js {"prev" (pr-str b)} "" (place-url place))))))
+
+(defn- draft-dirty?
+  "Whether Change plan holds changes Save would keep."
+  [state]
+  (boolean (when-let [draft (:plan/draft state)]
+             (not= draft (e/cycle-setup (v/cycle* state))))))
+
+(defn- on-navigate
+  "Navigation API: back or forward that would drop unsaved plan changes is
+  cancelled where Chrome allows it (after a tap), so the editor stays open.
+  Otherwise on-popstate keeps it open."
+  [^js ev]
+  (let [state @!state
+        here  (nav/place state)]
+    (when (and (= "traverse" (.-navigationType ev))
+               (.-cancelable ev)
+               (.. ev -destination -sameDocument)
+               (nav/keeps-plan? here (url-place (.. ev -destination -url)) (draft-dirty? state)))
+      (.preventDefault ev)
+      (swap! !state apply-actions (nav/traverse here (url-place (.. ev -destination -url)) true)))))
+
+(defn- on-popstate
+  "Back or forward landed on another entry: show its place. Never pushes."
+  [_]
+  (let [state   @!state
+        actions (nav/traverse (nav/place state) (url-place (.-href js/location)) (draft-dirty? state))]
+    (when (seq actions)
+      (swap! !state apply-actions actions))))
+
 (defn run-actions!
-  "Apply actions; any change to the athlete becomes one undo step. A run of
-  set adjustments on one lift is a single step, so Undo takes back the whole
-  run rather than one tap."
+  "Apply actions (see apply-actions) and record a move to another tab, or
+  into or out of Change plan, in the browser history."
   [actions]
-  (swap! !state
-         (fn [before]
-           (let [after    (reduce handle before actions)
-                 [a id s] (first actions)
-                 adjusting (when (and (= :adjust a) (= 1 (count actions))) [id s])]
-             (cond-> (assoc after :adjusting adjusting)
-               (and (not= (:athlete before) (:athlete after))
-                    (not-any? #(= :undo (first %)) actions)
-                    (not (and adjusting (= adjusting (:adjusting before)))))
-               (update :undo #(take undo-depth (cons (:athlete before) %))))))))
+  (let [[before after] (swap-vals! !state apply-actions actions)]
+    (record-history! before after)))
 
 (defn dispatch!
   "Runs a DOM event's actions. One with [:week/reveal] then scrolls the week
   card into view, smoothly, once rendered, unless it already shows: off
   screen is under the tab bar with less than about 6rem showing, or above
-  the top bar."
+  the top bar.
+
+  A click on a link (the tab bar) is the app's to handle: no page load. With
+  Ctrl, Shift or the like it's the browser's (a new tab or window)."
   [{:replicant/keys [dom-event]} actions]
-  (run-actions! (interpolate dom-event actions))
+  (let [^js ev dom-event
+        link?  (= "A" (some-> ev .-currentTarget .-tagName))]
+    (when-not (and link? (or (.-ctrlKey ev) (.-metaKey ev) (.-shiftKey ev) (.-altKey ev)))
+      (when link? (.preventDefault ev))
+      (run-actions! (interpolate dom-event actions))))
   (when (some #(= :week/reveal (first %)) actions)
     (js/requestAnimationFrame
      (fn []
@@ -771,6 +838,13 @@
                    (render! new))
                  (render! new))))
   (.addEventListener js/document "keydown" on-key)
+  ;; history: this entry gets the URL of where the app opened (old tab
+  ;; names become the new one); ?tab=weeks&edit=plan opens Change plan
+  (let [place (url-place (.-href js/location))]
+    (when (:plan? place) (swap! !state apply-actions [[:plan/edit]]))
+    (.replaceState js/history (.-state js/history) "" (place-url (nav/place @!state))))
+  (.addEventListener js/window "popstate" on-popstate)
+  (some-> (.-navigation js/window) (.addEventListener "navigate" on-navigate))
   (some-> dark-mq (.addEventListener "change" #(render! @!state)))
   (request-persist!)
   (js/setInterval tick! 250)

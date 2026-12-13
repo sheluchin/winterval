@@ -290,7 +290,14 @@
    ;; --- UI ----------------------------------------------------------------
    ::classes   [:vector :string]
    ::attrs     [:map [:class {:optional true} ::classes]]
-   ::recipe    [:map [:base ::attrs]]})
+   ::recipe    [:map [:base ::attrs]]
+
+   ;; --- Navigation: one browser history entry --------------------------------
+   ;; the screen, and whether Change plan is open
+   ::place        [:map [:tab :keyword] [:plan? :boolean]]
+   ;; the history call that records a move made in the app
+   ::history-step [:or [:tuple [:= :back]] [:tuple [:enum :push :replace] ::place]]
+   ::actions      [:vector [:cat :keyword [:* :any]]]})
 
 (gr.reg/merge-schemas! schemas)
 
