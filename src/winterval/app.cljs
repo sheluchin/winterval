@@ -96,7 +96,7 @@
   "The backup text as a file named for today. The text is EDN, not JSON, so
   it goes as plain text: one of the types Chrome's share sheet accepts."
   [athlete]
-  (js/File. #js [(pr-str athlete)] (str "winterval-backup-" (.toLocaleDateString (js/Date.) "en-CA") ".txt")
+  (js/File. #js [(pr-str athlete)] (str "winterval-backup-" (v/local-date (js/Date.now)) ".txt")
             #js {:type "text/plain"}))
 
 (declare run-actions!)
@@ -220,9 +220,9 @@
 ;; --- Action helpers ----------------------------------------------------------
 
 (defn today-date
-  "Local YYYY-MM-DD (en-CA formats dates that way); not UTC."
+  "Local YYYY-MM-DD, not UTC."
   []
-  (.toLocaleDateString (js/Date.) "en-CA"))
+  (v/local-date (js/Date.now)))
 
 (defn- toast
   ([state text] (toast state text true))
@@ -781,10 +781,27 @@
 
 ;; --- Ticks: timer beeps, toast expiry ----------------------------------------
 
-(defn tick! []
-  (let [{:keys [timer toast]} @!state]
-    (when (and toast (> (js/Date.now) (:until toast)))
-      (swap! !state dissoc :toast))
+(def toast-grace-ms 1500)
+
+(defn- toast-held?
+  "Focus, or a mouse pointer, is on the toast (MWG persistent-toast: pause
+  dismissal while focus is inside). A touch screen leaves :hover on whatever
+  was tapped last, so hover counts only where the device can hover."
+  []
+  (when-let [el (js/document.querySelector "[data-toast]")]
+    (or (.contains el js/document.activeElement)
+        (and (.-matches (js/matchMedia "(hover: hover)")) (.matches el ":hover")))))
+
+(defn tick!
+  "Every 250 ms. A toast goes once its time is up, unless it is held: then it
+  stays, and goes a moment after it's let go (:hold)."
+  []
+  (let [{:keys [timer toast]} @!state
+        now (js/Date.now)]
+    (when (and toast (> now (max (:until toast) (:hold toast 0))))
+      (if (toast-held?)
+        (swap! !state assoc-in [:toast :hold] (+ now toast-grace-ms))
+        (swap! !state dissoc :toast)))
     (when timer
       (let [{:keys [timer now]} (swap! !state assoc :now (js/Date.now))
             ph (t/phase (dissoc timer :phase) now)]

@@ -108,13 +108,16 @@
    :details     {:class ["rounded-xl" "border" "bg-card" "px-5" "py-4"]}
    :summary-el  {:class ["flex" "min-h-11" "cursor-pointer" "items-center" "font-semibold"]}
    :kbd         {:class ["rounded" "border" "bg-muted" "px-1.5" "py-0.5" "font-mono" "text-sm"]}
-   ;; sits just above the bottom tab bar
-   :toast       {:role "status" :aria-live "polite"
+   ;; sits just above the bottom tab bar; one fixed place for toasts. They are
+   ;; spoken by ariaNotify, or by :toast-live where the browser lacks it, so
+   ;; the buttons' names aren't read out with the message.
+   :toast       {:role "region" :aria-label "Notifications"
                  :class ["fixed" "inset-x-0" "bottom-[calc(4.5rem+env(safe-area-inset-bottom))]" "z-30"
                          "mx-auto" "max-w-xl" "px-4" "pb-2"]}
    :toast-card  {:class ["flex" "items-center" "gap-3" "rounded-xl" "border" "bg-popover" "p-3" "pl-4"
                          "text-base" "text-popover-foreground" "shadow-lg"]}
    :toast-text  {:class ["flex-1"]}
+   :toast-live  {:aria-live "polite" :class ["sr-only"]}
    :h3          {:class ["text-xl" "font-semibold"]}
    :guide-list  {:class ["grid" "list-disc" "gap-3" "pl-5" "text-base" "leading-relaxed"]}
    :quick-list  {:class ["grid" "gap-2"]}
@@ -185,8 +188,11 @@
    :tap-free    {:class ["bg-background" "hover:bg-muted"]}
    :tap-off     {:class ["border-transparent" "bg-muted" "text-muted-foreground" "opacity-60"]}
    :seg         {:class ["grid" "grid-cols-3" "gap-1" "rounded-lg" "bg-muted" "p-1"]}
-   :seg-btn     {:class ["min-h-11" "rounded-md" "text-base" "font-medium" "text-muted-foreground"]}
-   :seg-on      {:class ["bg-background" "text-foreground" "shadow-sm"]}
+   ;; every segment sets aria-pressed "true" or "false": the muted text keys
+   ;; off it, so it never fights :seg-on's text colour
+   :seg-btn     {:class ["min-h-11" "rounded-md" "text-base" "font-medium" "aria-[pressed=false]:text-muted-foreground"]}
+   ;; the outline shows the pick by shape, not colour alone
+   :seg-on      {:class ["bg-background" "text-foreground" "shadow-sm" "ring-2" "ring-foreground/60"]}
    ;; ten numbers across a phone: narrow cells, still 44px tall
    :effort      {:class ["grid" "grid-cols-10" "gap-0.5" "rounded-lg" "bg-muted" "p-1"]}
    :effort-btn  {:class ["px-0" "text-sm" "tabular-nums"]}
@@ -273,8 +279,17 @@
   [id]
   (fam-icon (:exercise/family (m/exercises id))))
 
+(defn- error-id [k] (str "err-" (name k)))
+
+(defn- error-attrs
+  "The input attributes that tie field `k` to its error (MWG forms):
+  aria-invalid, and aria-describedby naming the message while it shows."
+  [state k]
+  (let [err? (some? (get-in state [:errors k]))]
+    {:aria-invalid (str err?) :aria-describedby (when err? (error-id k))}))
+
 (defn- field-error [state k]
-  (when-let [msg (get-in state [:errors k])] [:p (sx :error) msg]))
+  (when-let [msg (get-in state [:errors k])] [:p (sx :error {:id (error-id k)}) msg]))
 
 ;; --- Timer -------------------------------------------------------------------
 
@@ -369,7 +384,7 @@
                         :replicant/key (str "effort-" (name track-id) "-" session)})
       (for [n (range 1 11)]
         [:button (sx [:seg-btn :effort-btn (when (= n picked) :seg-on)]
-                     {:type "button" :replicant/key (str n) :aria-pressed (= n picked)
+                     {:type "button" :replicant/key (str n) :aria-pressed (str (= n picked))
                       :on {:click [[:effort track-id session (when (not= n picked) n)]]}})
          n])]]))
 
@@ -646,7 +661,7 @@
               [:div (sx :sections {:role "group" :aria-label "Lifts" :replicant/key "lift-tabs"})
                (for [{:keys [track entry]} slots :let [id (:track/id track)]]
                  [:button (sx [:seg-btn :section-btn (when (= id cur) :seg-on)]
-                              {:type "button" :replicant/key (name id) :aria-pressed (= id cur)
+                              {:type "button" :replicant/key (name id) :aria-pressed (str (= id cur))
                                :on {:click [[:today/lift id]]}})
                   (when entry (str (:mark (outcomes (:log/outcome entry))) " "))
                   (fam-icon (:exercise/family (m/exercises (:track/exercise track))))
@@ -676,10 +691,25 @@
 
 ;; --- Plan --------------------------------------------------------------------
 
+(defn local-date
+  "Local YYYY-MM-DD of the instant `ms` (epoch millis). Temporal (Chrome
+  144+) where the browser has it, else the Date fields. The instant comes
+  from the caller, never Temporal.Now, so a faked Date clock (Playwright's
+  clock.install) still sets the day."
+  [ms]
+  (if (exists? js/Temporal)
+    (let [^js now     (.-Now js/Temporal)
+          ^js instant (.fromEpochMilliseconds (.-Instant js/Temporal) ms)
+          ^js zdt     (.toZonedDateTimeISO instant (.timeZoneId now))]
+      (.toString (.toPlainDate zdt)))
+    (let [d   (js/Date. ms)
+          pad #(.padStart (str %) 2 "0")]
+      (str (.getFullYear d) "-" (pad (inc (.getMonth d))) "-" (pad (.getDate d))))))
+
 (defn today-date
   "Local YYYY-MM-DD for the state's clock."
   [state]
-  (.toLocaleDateString (js/Date. (:now state)) "en-CA"))
+  (local-date (:now state)))
 
 (defn schedule* [state]
   (e/schedule (cycle* state) m/exercises (log* state) (today-date state)))
@@ -875,7 +905,7 @@
    [:div (sx :seg {:role "group" :aria-label label})
     (for [n [1 2 3]]
       [:button (sx [:seg-btn (when (= n value) :seg-on)]
-                   {:type "button" :replicant/key (str n) :aria-pressed (= n value)
+                   {:type "button" :replicant/key (str n) :aria-pressed (str (= n value))
                     :on {:click [[:plan/shape-set k n]]}})
        n])]])
 
@@ -1216,7 +1246,7 @@
         [:div (sx [:seg :grow] {:role "group" :aria-label "Measure"})
          (for [[k label] voc/measures]
            [:button (sx [:seg-btn (when (= k metric) :seg-on)]
-                        {:type "button" :replicant/key (name k) :aria-pressed (= k metric)
+                        {:type "button" :replicant/key (name k) :aria-pressed (str (= k metric))
                          :on {:click [[:work/metric k]]}})
             label])]
         [:div (sx [:grow :strong-sm]) "Every plan, by month"])
@@ -1352,10 +1382,10 @@
         (ui/card-description {} "The plan editor offers these. Which bell each lift uses is set in Change plan, on the Weeks tab."))
       (ui/card-content (sx :content-gap)
         (ui/label {} "Bells you own (kg, comma separated)"
-          (ui/input {:type "text" :inputmode "decimal" :replicant/key (str "bells-" rev)
-                     :value (str/join ", " bells-kg)
-                     :aria-invalid (some? (get-in state [:errors :bells]))
-                     :on {:change [[:set-bells :event/target.value]]}}))
+          (ui/input (merge {:type "text" :inputmode "decimal" :replicant/key (str "bells-" rev)
+                            :value (str/join ", " bells-kg)
+                            :on {:change [[:set-bells :event/target.value]]}}
+                           (error-attrs state :bells))))
         (field-error state :bells)
         (ui/button {:variant :outline :on {:click [[:tab :weeks] [:plan/edit]]}} "Change plan")))))
 
@@ -1394,7 +1424,7 @@
         [:div (sx :seg {:role "group" :aria-label "Theme"})
          (for [[k label] voc/themes]
            [:button (sx [:seg-btn (when (= k cur) :seg-on)]
-                        {:type "button" :replicant/key (name k) :aria-pressed (= k cur)
+                        {:type "button" :replicant/key (name k) :aria-pressed (str (= k cur))
                          :on {:click [[:set-theme k]]}})
             label])]))))
 
@@ -1429,8 +1459,8 @@
         (ui/input {:type "file" :accept "application/json,.json,text/plain,.txt,.edn"
                    :on {:change [[:import-file :event/target]]}}))
       (ui/label {} "or paste a backup, then tap outside the box"
-        (ui/textarea {:rows 3 :aria-invalid (some? (get-in state [:errors :import]))
-                      :on {:change [[:import :event/target.value]]}}))
+        (ui/textarea (merge {:rows 3 :on {:change [[:import :event/target.value]]}}
+                            (error-attrs state :import))))
       (field-error state :import)])
    (when-let [raw (:unreadable state)]
      (folded "Unreadable data"
@@ -1446,14 +1476,29 @@
 
 ;; --- Toast (rules 3 and 6) ---------------------------------------------------
 
+;; MWG persistent-toast-notifications: screen readers hear the toast's text,
+;; plus "Actions available" when it offers Undo, but not the buttons' names.
+;; document.ariaNotify (Chrome 141+) says it once, as the toast appears;
+;; elsewhere a live region that is in the page from the start carries it.
+(def ^:private aria-notify? (fn? (.-ariaNotify js/document)))
+
+(defn- notify-toast! [{:replicant/keys [^js node]}]
+  (.ariaNotify js/document (.getAttribute node "data-speech")))
+
 (defn toast-view [{:keys [toast undo]}]
-  [:div (sx :toast)
-   (when toast
-     [:div (sx :toast-card)
-      [:span (sx :toast-text) (:text toast)]
-      (when (and (:undo? toast) (seq undo))
-        (ui/button {:variant :outline :size :sm :on {:click [[:undo]]}} "Undo"))
-      (ui/button {:variant :ghost :size :sm :aria-label "Dismiss" :on {:click [[:toast/dismiss]]}} "✕")])])
+  (let [undo?  (and (:undo? toast) (seq undo))
+        speech (when toast (str (:text toast) (when undo? " Actions available.")))]
+    [:div (sx :toast)
+     (when-not aria-notify? [:p (sx :toast-live) speech])
+     (when toast
+       ;; keyed by the toast's start, so each new toast is a new element and is
+       ;; announced once; app/tick! keeps it while it has focus or the mouse
+       [:div (sx :toast-card (cond-> {:replicant/key (:until toast) :data-toast true :data-speech speech}
+                               aria-notify? (assoc :replicant/on-mount notify-toast!)))
+        [:span (sx :toast-text) (:text toast)]
+        (when undo?
+          (ui/button {:variant :outline :size :sm :on {:click [[:undo]]}} "Undo"))
+        (ui/button {:variant :ghost :size :sm :aria-label "Dismiss" :on {:click [[:toast/dismiss]]}} "✕")])]))
 
 ;; --- Shell -------------------------------------------------------------------
 
