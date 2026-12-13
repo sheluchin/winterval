@@ -134,10 +134,29 @@
          "  docker run " (q args) " >/dev/null && echo 'container started'\n"
          "fi\n")))
 
+(defn- check-csp!
+  "Throw unless deploy/nginx.conf's Content-Security-Policy allows each
+  inline <script> in public/index.html by its sha256 hash: a stale hash
+  would block the script on the phone, and the theme would flash again."
+  []
+  (let [conf    (slurp "deploy/nginx.conf")
+        sha256  #(.encodeToString (java.util.Base64/getEncoder)
+                                  (.digest (java.security.MessageDigest/getInstance "SHA-256")
+                                           (.getBytes ^String % "UTF-8")))
+        missing (for [[_ body] (re-seq #"(?s)<script>(.*?)</script>" (slurp "public/index.html"))
+                      :let  [h (str "'sha256-" (sha256 body) "'")]
+                      :when (not (str/includes? conf h))]
+                  h)]
+    (when (seq missing)
+      (throw (ex-info (str "public/index.html has an inline script that deploy/nginx.conf's "
+                           "Content-Security-Policy doesn't allow. Put " (str/join " " missing)
+                           " in its script-src.") {})))))
+
 (defn- stage!
   "target/deploy/: the site (public/ plus the CA certificate to install),
   nginx's config and the server certificate, laid out as on the server."
   []
+  (check-csp!)
   (fs/delete-tree stage-dir)
   (fs/copy-tree "public" (str stage-dir "/site"))
   (fs/copy (cert "ca.crt") (str stage-dir "/site/ca.crt"))

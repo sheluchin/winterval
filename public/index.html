@@ -4,7 +4,21 @@
   <meta charset="utf-8">
   <meta name="winterval-build" content="b041c9ba 2026-12-12 16:34">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#14161a">
+  <!-- The saved theme before the first paint, so a light-theme start doesn't
+       flash dark. Reads the app's own save and never writes. Keep it in step
+       with apply-theme! in app.cljs. Any edit changes its CSP hash in
+       deploy/nginx.conf (bb deploy checks). -->
+  <script>
+    try {
+      var t = (localStorage.getItem("winterval/athlete") || "").match(/:theme :(light|dark|auto)\b/);
+      var d = !t || t[1] == "dark" || (t[1] == "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.classList.toggle("dark", d);
+      document.querySelector("meta[name=color-scheme]").content = d ? "dark" : "light";
+      document.querySelector("meta[name=theme-color]").content = d ? "#14161a" : "#ffffff";
+    } catch (e) {}
+  </script>
   <title>winterval</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">

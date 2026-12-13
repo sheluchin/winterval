@@ -729,8 +729,10 @@
 (defonce dark-mq (some-> js/window .-matchMedia (.call js/window "(prefers-color-scheme: dark)")))
 
 (defn- apply-theme!
-  "The .dark class on <html> and the browser bar's colour, from the theme
-  setting; Match phone follows the phone's own setting."
+  "The .dark class on <html>, the color-scheme meta and the browser bar's
+  colour, from the theme setting; Match phone follows the phone's own
+  setting. index.html's inline script does the same before the first
+  paint: keep the two in step."
   [state]
   (let [dark? (case (get-in state [:athlete :athlete/prefs :theme] :dark)
                 :light false

@@ -5,11 +5,18 @@
 @import "./theme.css";
 @source "../src";
 
+/* color-scheme: native controls (select pickers, checkboxes, the file
+   button), scrollbars and the canvas follow the theme class, not the phone;
+   Match phone sets the class from the phone. accent-color: the picked blue
+   or amber for native controls that don't set their own. */
+:root { accent-color: var(--pick); }
+
 /* Light theme: the week-editor mockups' look. Zinc neutrals (a slight cool
    bias) and one blue for picked chips and focus. --muted-foreground stays
    darker than the mockup's #71717a so it keeps 4.5:1 on --muted.
    :not(.dark), so these never override theme.css's .dark block. */
 :root:not(.dark) {
+  color-scheme: light;
   --foreground: #0a0a0a;
   --card-foreground: #0a0a0a;
   --popover-foreground: #0a0a0a;
@@ -34,6 +41,7 @@
 
 /* app tokens: amber focus ring / accent for the gym-at-night look */
 .dark {
+  color-scheme: dark;
   --ring: oklch(0.77 0.16 70);
   --pick: oklch(0.77 0.16 70);
   --pick-foreground: oklch(0.205 0 0);
