@@ -642,7 +642,7 @@
          (when (empty? log)
            (ui/card {}
              (ui/card-content (sx :between)
-               [:p (sx :body) "New here? 7 quick steps."]
+               [:p (sx :body) "New here? It takes a minute to read."]
                (ui/button {:variant :outline :size :sm :on {:click [[:tab :guide]]}} "Quick start"))))
          (when-let [due (e/backup-due (:athlete state) (:backup/last state) (today-date state))]
            [:div (sx :between {:role "status"})
