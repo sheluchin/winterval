@@ -56,7 +56,7 @@
     :items ["Today shows one lift at a time, so it fits the screen: the tabs at the top switch lifts, and ✓ marks one logged. After Done, rate it or add a note, then tap Next for the next lift."
             "A small figure of each lift marks it in the tabs, and wherever lifts are listed in Weeks."
             "Each lift's card has four corners that never move: bell top left, pace or rest top right, sets bottom left, reps bottom right. Tap (i) for how to do the lift and about how long it takes."
-            "While the timer runs, its card fills the screen and nothing scrolls, so a stray touch can't move it. The top right corner counts down, the bottom left shows your set. Stop timer or Done closes it."
+            "While the timer runs, its card fills the screen and nothing scrolls, so a stray touch can't move it. The top right corner counts down, the bottom left shows your set. Stop timer, Done or the back gesture closes it."
             "The plan is a guide. Tap the lift's name to do another variation today, or the Bell corner for another bell, before or after logging. A dot and the struck-through plan value show what changed."
             "A different variation or bell today doesn't change your progression: that follows the plan and the sets you did. To keep the change, tap Use this in the plan from now on; your progress is kept."
             "Want more or fewer sets today? Before you start, tap − or + in the sets corner: the timer runs that many and Done logs them. Fewer than planned is Partial; more doesn't change your next step."

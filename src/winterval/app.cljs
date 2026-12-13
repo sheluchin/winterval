@@ -692,7 +692,10 @@
       (v/tab-keys k)                      [[:tab (v/tab-keys k)]]
       (= k "?")                           [[:tab :guide]]
       (= k "u")                           [[:undo]]
-      (= k "Escape")                      (cond timer [[:timer/stop]]
+      ;; on Today a running timer's <dialog> takes Esc itself: a close
+      ;; request, which stops the timer (:on :close), as the back gesture does
+      (= k "Escape")                      (cond (and timer (= :today (:tab state))) nil
+                                                timer [[:timer/stop]]
                                                 (:summary state) [[:dismiss-summary]]
                                                 (:toast state) [[:toast/dismiss]])
       (not= :today (:tab state))          nil
@@ -742,14 +745,8 @@
     (some-> (js/document.querySelector "meta[name=theme-color]")
             (.setAttribute "content" (if dark? "#14161a" "#ffffff")))))
 
-(defn- lock-scroll!
-  "While a timer runs the page under its full-screen card mustn't scroll."
-  [state]
-  (.toggle (.-classList js/document.documentElement) "overflow-hidden" (boolean (:timer state))))
-
 (defn render! [state]
   (apply-theme! state)
-  (lock-scroll! state)
   (r/render el (v/app state)))
 
 (defn ^:dev/after-load reload! [] (render! @!state))

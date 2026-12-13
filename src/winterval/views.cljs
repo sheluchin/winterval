@@ -69,10 +69,15 @@
    ;; a page's sections, one on screen at a time: as many equal columns as sections
    :sections    {:class ["grid" "grid-flow-col" "auto-cols-fr" "gap-1" "rounded-lg" "bg-muted" "p-1"]}
    :section-btn {:class ["px-1" "text-sm" "leading-tight"]}
-   ;; the running lift over everything, tab bar (z-20) included, under
-   ;; toasts (z-30): no scrolling, panning or zooming; taps still work
-   :focus       {:class ["fixed" "inset-0" "z-[25]" "grid" "content-center" "gap-2" "overflow-hidden"
-                         "overscroll-none" "touch-none" "bg-background" "p-4"]}
+   ;; the running lift's modal <dialog>, filling the screen in the top
+   ;; layer. Undoes the UA dialog box (margin, max size, border, Canvas
+   ;; colours); grid only while open. The dialog and its ::backdrop contain
+   ;; overscroll, so nothing behind scrolls; no panning or zooming either.
+   ;; Taps still work
+   :focus       {:class ["fixed" "inset-0" "m-0" "size-auto" "max-h-none" "max-w-none" "border-0"
+                         "open:grid" "content-center" "gap-2" "overflow-hidden" "overscroll-contain"
+                         "touch-none" "bg-background" "text-foreground" "p-4" "outline-none"
+                         "backdrop:overflow-hidden" "backdrop:overscroll-contain"]}
    :band        {:class ["flex" "items-center" "justify-between" "gap-2" "border-b" "py-1.5" "pr-1.5" "pl-4"]}
    :band-name   {:class ["text-xl" "font-semibold" "leading-tight"]}
    :info-icon   {:class ["grid" "size-6" "place-items-center" "rounded-full" "border-2" "border-current"
@@ -650,11 +655,21 @@
               (ui/button (sx :full {:size :lg :replicant/key "next"
                                     :on {:click [[:today/lift (:track/id (:track nxt))]]}})
                          "Next: " (ex-name (:track nxt)) " ›"))))
-         ;; while a lift's timer runs, its card fills the screen and nothing
-         ;; scrolls, so a stray touch on a phone put down can't move it away
+         ;; while a lift's timer runs, its card fills the screen in a modal
+         ;; <dialog> and nothing behind it scrolls or takes a tap, so a stray
+         ;; touch on a phone put down can't move it away. A close request
+         ;; (Esc, Android's back gesture) closes it, and closing stops the
+         ;; timer. Keyed, so the 250 ms ticks patch it, never reopen it.
+         ;; The dialog itself takes focus, not its first button (the lift's
+         ;; name), so Space and Enter don't press a button there
          (when-let [s (some #(when (= (get-in state [:timer :track]) (:track/id (:track %))) %) slots)]
-           [:div (sx :focus {:role "dialog" :aria-modal "true"
-                             :aria-label (str (ex-name (:track s)) " timer")})
+           [:dialog (sx :focus {:replicant/key "timer"
+                                :replicant/on-mount (fn [{:replicant/keys [node]}]
+                                                      (.showModal node)
+                                                      (.focus node))
+                                :tabindex -1
+                                :aria-label (str (ex-name (:track s)) " timer")
+                                :on {:close [[:timer/stop]]}})
             [:p (sx :muted) "Week " week " · Day " (:day/label day)]
             (slot-card state session s)])]))))
 
