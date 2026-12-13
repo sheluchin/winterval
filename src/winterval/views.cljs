@@ -781,7 +781,7 @@
                mine? (= o g)
                other (when (and o (not mine?)) (inc o))]]
      [:button (sx [:chip (cond mine? :chip-mine other :chip-other :else :chip-free)]
-                  {:type "button" :replicant/key (name wd) :aria-pressed (boolean mine?)
+                  {:type "button" :replicant/key (name wd) :aria-pressed (str (boolean mine?))
                    :aria-label (str nm (cond mine? ", on" other (str ", Day " other "'s. Move here") :else ", off"))
                    :on {:click [[:plan/toggle-day g wd]]}})
       (subs nm 0 1)
@@ -804,7 +804,7 @@
   "A small choice button: picked, free, or off (already in use)."
   [{:keys [on? off? label aria key]} actions]
   [:button (sx [:tap (cond on? :tap-on off? :tap-off :else :tap-free)]
-               {:type "button" :replicant/key (str key) :aria-pressed (boolean on?) :disabled (boolean off?)
+               {:type "button" :replicant/key (str key) :aria-pressed (str (boolean on?)) :disabled (boolean off?)
                 :aria-label aria :on {:click actions}})
    label])
 
@@ -922,7 +922,7 @@
     (for [[i l] (map-indexed vector (e/layouts days))
           :let [on? (= i layout)]]
       [:button (sx [:layout (when on? :layout-on)]
-                   {:type "button" :replicant/key (str i) :aria-pressed on?
+                   {:type "button" :replicant/key (str i) :aria-pressed (str on?)
                     :on {:click [[:plan/shape-set :layout i]]}})
        [:span (sx :strong-sm) (str/join ", " (map #(str/join " + " (map short-day %)) l))]
        (week-strip {:setup/groups (mapv (fn [d] {:setup/lifts [] :setup/days d}) l)})])]
