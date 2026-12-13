@@ -1599,7 +1599,7 @@
                             [[:welcome/fam id]]))]
              (seq fams)]
           2 ["Your training days"
-             "Pick any two weekdays. One is heavy, the other light, and they swap each week."
+             "Pick any two weekdays. Each lift goes heavy on one and light on the other."
              "Training days"
              [:div (sx :chips)
               (for [[wd nm] weekdays]
