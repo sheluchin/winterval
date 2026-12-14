@@ -68,6 +68,7 @@
     :title (tab-label :weeks)
     :items ["Stats shows how your plan is going: which week you're in, when it should finish, and how much you've done compared with the plan."
             "The chart shows each week's work. Blue is done and grey is still to come. Tap a bar to see that week's lifts, results and notes underneath."
+            "The line is what the plan set for each week. Miss a day and that week's bar falls short of it; the work moves to a later week, whose bar rises above its line."
             "The faint line under the bars is how hard each week felt, from your ratings."
             (str "Month shows a calendar instead: " (cal-term :done) ", " (cal-term :partial) " (a lift fell short), "
                  (cal-term :open) " (some lifts logged) and " (cal-term :planned) " for days ahead.")

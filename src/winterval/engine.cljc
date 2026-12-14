@@ -799,20 +799,52 @@
                       (- (* sets (+ work rest)) rest))
         (:emom :continuous) sets))))
 
+(>defn- due-days
+  "The day each schedule row counts toward on the plan line: the day it was
+  due. A logged session: its day, or the day it was due when done late.
+  A session not logged whose day has passed: the training days it was due
+  on, one after another from the last session before it. One still ahead:
+  its projected day."
+  [cycle rows today-date]
+  [::ms/cycle [:sequential ::ms/session] ::ms/date => [:vector ::ms/date]]
+  (let [now (date->day today-date)]
+    (loop [rows rows, prev nil, acc []]
+      (if-let [{:keys [date late-from slots]} (first rows)]
+        (let [due (when (and prev (not-any? :outcome slots))
+                    (next-training-day cycle (inc prev)))]
+          (if (and due (< due now))
+            (recur (rest rows) due (conj acc (day->date due)))
+            (recur (rest rows) (date->day date) (conj acc (or late-from date)))))
+        acc))))
+
 (>defn- weekly
   "Per calendar week, Monday first, over every plan: :done sums `f` of
   what each logged lift was actually done as and its sets done; :planned
   sums it over the current plan's lifts not logged yet. Empty weeks in
   between are kept, so gaps show. :asked is what the plan asked for that
-  week: the logged lifts as prescribed, plus :planned. `f` takes a
-  prescription and sets."
+  week: every session as prescribed, on the day it was due, so a missed
+  session's work stays under the line of the week it was planned for, and
+  the week it moved to stands above its line. `f` takes a prescription
+  and sets."
   [f exercises athlete today]
   [fn? ::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
   (let [add     (fn [m date v] (update m (week-start (date->day date)) (fnil + 0) v))
         logs    (concat (mapcat :log (:athlete/history athlete)) (:athlete/log athlete))
         done    (reduce (fn [m e] (add m (:log/date e) (f (actual-rx e) (sets-done e)))) {} logs)
-        asked   (reduce (fn [m e] (add m (:log/date e) (f (:log/rx e) (:rx/sets (:log/rx e))))) {} logs)
         sched   (schedule (:athlete/cycle athlete) exercises (:athlete/log athlete) today)
+        ;; every plan's sessions as [cycle rows]; earlier plans' rows built
+        ;; from their logs, so late ones carry :late-from too
+        plans   (conj (mapv (fn [{:keys [cycle log]}]
+                              [cycle (mark-late cycle (vec (for [[n es] (sort-by key (group-by :log/session log))]
+                                                             (session-of cycle n (:log/date (first es))
+                                                                         (mapv #(sched-slot (:log/track %) (:log/rx %) %) es)))))])
+                            (:athlete/history athlete))
+                      [(:athlete/cycle athlete) sched])
+        asked   (reduce (fn [m [cyc rows]]
+                          (reduce (fn [m [{:keys [slots]} due]]
+                                    (reduce (fn [m {:keys [rx]}] (add m due (f rx (:rx/sets rx)))) m slots))
+                                  m (map vector rows (due-days cyc rows today))))
+                        {} plans)
         planned (reduce (fn [m {:keys [date slots]}]
                           (reduce (fn [m {:keys [rx outcome]}]
                                     (if outcome m (add m date (f rx (:rx/sets rx)))))
@@ -825,13 +857,13 @@
                             (update m (week-start (date->day (:log/date e))) (fnil conj []) (:log/effort e))
                             m))
                         {} logs)
-        ks      (concat (keys done) (keys planned))]
+        ks      (concat (keys done) (keys planned) (keys asked))]
     (if (empty? ks)
       []
       (vec (for [d (range (apply min ks) (inc (apply max ks)) 7)]
              (cond-> {:start   (day->date d) :done (Math/round (double (done d 0)))
                       :planned (Math/round (double (planned d 0)))
-                      :asked   (Math/round (double (+ (asked d 0) (planned d 0))))}
+                      :asked   (Math/round (double (asked d 0)))}
                (rated d) (assoc :effort (let [es (rated d)]
                                           (/ (Math/round (* 10.0 (/ (reduce + es) (count es)))) 10.0)))))))))
 

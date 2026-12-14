@@ -1002,7 +1002,7 @@
     (map #(sut/day->date (sut/week-start (sut/date->day %))) ["2026-11-16" "2026-11-19" "2026-11-22"])
     => ["2026-11-16" "2026-11-16" "2026-11-16"]))
 
-(specification {:covers {`winterval.engine/work-weeks "f05c24,cbd972"
+(specification {:covers {`winterval.engine/work-weeks "f05c24,348c7d"
                          `winterval.engine/rx-work    "8dc074,7e84de"}} "work-weeks"
   (let [wks (sut/work-weeks ex a2 "2026-11-23")]
     (assertions
@@ -1015,6 +1015,10 @@
       "keeps empty weeks, so a break shows as a gap: the missed Day B and the next Day A plan into Tue 1 Dec's week"
       (mapv (juxt :start :done :planned) (take 3 (sut/work-weeks ex a1 "2026-12-01")))
       => [["2026-11-16" 1056 0] ["2026-11-23" 0 0] ["2026-11-30" 0 2416]]
+      "keeps a missed session's ask in the week it was due: Day B, due Thu 19 Nov, is still under that week's line"
+      ((juxt :done :asked) (first (sut/work-weeks ex a1 "2026-12-01"))) => [1056 1984]
+      "and a whole missed week's ask under its own line, while the work moves on to be done later"
+      ((juxt :done :planned :asked) (second (sut/work-weeks ex a1 "2026-12-01"))) => [0 0 3024]
       "asks what the plan prescribed, whatever was done: one set fewer leaves the plan's figure"
       ((juxt :done :asked) (first (sut/work-weeks ex (update a1 :athlete/log sut/adjust-sets 0 :swing-heavy -1) "2026-11-16")))
       => [816 1984]
