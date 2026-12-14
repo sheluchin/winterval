@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Formatting and lint for the Clojure files in this commit (only those, so a
+# commit is checked in about a second). Turn on with `bb hooks`.
+#  - cljfmt (.cljfmt.edn): community indentation; fix with `bb fmt`
+#  - clj-kondo (.clj-kondo/config.edn): fails on any warning
+# Checks the staged version of each file, not the working copy.
+set -euo pipefail
+
+# .clj-kondo/imports is library code, copied in by clj-kondo --copy-configs
+mapfile -t files < <(git diff --cached --name-only --diff-filter=ACMR -- \
+  '*.clj' '*.cljs' '*.cljc' '*.bb' ':(exclude).clj-kondo/imports')
+[ ${#files[@]} -eq 0 ] && exit 0
+
+for tool in cljfmt clj-kondo; do
+  command -v "$tool" >/dev/null || { echo "pre-commit: $tool isn't installed" >&2; exit 1; }
+done
+
+# the staged contents, in a scratch tree with the same paths, so the config
+# and namespace-to-path rules still apply
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git checkout-index --prefix="$tmp/" -- "${files[@]}"
+cp .cljfmt.edn "$tmp/"
+cp -r .clj-kondo "$tmp/"
+
+fail=0
+(cd "$tmp" && cljfmt check "${files[@]}") || { echo "pre-commit: formatting. Run: bb fmt" >&2; fail=1; }
+(cd "$tmp" && clj-kondo --fail-level warning --lint "${files[@]}") || { echo "pre-commit: clj-kondo found problems above" >&2; fail=1; }
+exit $fail

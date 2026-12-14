@@ -2,6 +2,7 @@
   "bb task functions. bb.edn points each task at one of these with :exec-fn;
   babashka.cli parses the options from the :org.babashka/cli metadata and the
   docstring is the task's help text."
+  (:refer-clojure :exclude [test])
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
             [clojure.string :as str]))
@@ -52,6 +53,33 @@
   [_]
   (sh "clojure" "-M:test"))
 
+(def ^:private clj-dirs ["src" "test" "bb" ".clj-kondo/hooks"])
+
+(defn- run-or-exit
+  "Run `cmd`; on failure exit with its code, without a stack trace."
+  [& cmd]
+  (let [{:keys [exit]} (apply p/shell {:continue true} cmd)]
+    (when-not (zero? exit) (System/exit exit))))
+
+(defn fmt
+  "Format the Clojure code with cljfmt (.cljfmt.edn)"
+  {:org.babashka/cli {:spec {:check {:coerce :boolean :desc "Only report, change nothing"}}}}
+  [{:keys [check]}]
+  (apply run-or-exit "cljfmt" (if check "check" "fix") clj-dirs))
+
+(defn lint
+  "clj-kondo over src, test and bb (.clj-kondo/config.edn); fails on any
+  warning, such as two steps on one line in a multi-line threading form"
+  [_]
+  (apply run-or-exit "clj-kondo" "--fail-level" "warning" "--lint" clj-dirs))
+
+(defn hooks
+  "Use the repo's git hooks (.githooks): pre-commit checks staged Clojure
+  files with cljfmt and clj-kondo"
+  [_]
+  (sh "git" "config" "core.hooksPath" ".githooks")
+  (println "Git hooks on: .githooks/pre-commit runs on every commit."))
+
 (defn css
   "Build public/style.css with Tailwind"
   {:org.babashka/cli {:spec {:watch  {:coerce :boolean :alias :w :desc "Rebuild on change"}
@@ -97,7 +125,7 @@
   (print-urls port)
   ;; no-cache: the browser must revalidate, so a refresh always gets the latest build
   ((resolve 'babashka.http-server/exec) {:port port :dir dir
-                                          :headers {"Cache-Control" "no-cache"}}))
+                                         :headers {"Cache-Control" "no-cache"}}))
 
 (defn- with-kg [cycle role kg]
   (if kg

@@ -462,7 +462,7 @@
                  (-> state
                      (update :athlete #(-> %
                                            (update :athlete/history (fnil conj [])
-                                   {:cycle cycle :log log :ended (today-date) :reason :completed})
+                                                   {:cycle cycle :log log :ended (today-date) :reason :completed})
                                            (assoc :athlete/cycle next :athlete/log [])))
                      (dissoc :summary)
                      (toast "New cycle started with heavier bells."))
@@ -604,7 +604,7 @@
     :cal/month    (assoc state :cal/month (first args))
     ;; a workout card's (i): show or hide how to do the lift
     :card/help    (update state :help/open (fn [open] (let [open (or open #{}) id (first args)]
-                                                       (if (open id) (disj open id) (conj open id)))))
+                                                        (if (open id) (disj open id) (conj open id)))))
 
     :reset (if (js/confirm "Delete all history and start over? You can undo this right after.")
              (-> state (assoc :athlete m/athlete :welcome welcome-start) (dissoc :summary) (toast "Everything reset."))

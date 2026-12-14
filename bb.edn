@@ -5,6 +5,9 @@
  ;; Each task's options are declared in :org.babashka/cli metadata on its
  ;; function in bb/tasks.clj; `bb <task> --help` lists them.
  :tasks {test    {:exec-fn tasks/test}
+         lint    {:exec-fn tasks/lint}
+         fmt     {:exec-fn tasks/fmt}
+         hooks   {:exec-fn tasks/hooks}
          css     {:exec-fn tasks/css}
          dev     {:exec-fn tasks/dev}
          release {:exec-fn tasks/release}

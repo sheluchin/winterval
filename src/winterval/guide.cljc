@@ -89,7 +89,6 @@
     :items ["The ↶ button at the top undoes your last change: a logged lift, a set count, a setting or a new plan."
             "↶ forgets once you close the app. To remove a wrong log after that, open Stats and tap Remove last entry."]}])
 
-
 (def shortcut-intro "With a keyboard:")
 
 (>defn text

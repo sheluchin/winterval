@@ -19,9 +19,9 @@
   (:require [clojure.string :as str]
             [winterval.charts :as ch]
             [winterval.engine :as e]
-            [winterval.model :as m]
             [winterval.guide :as guide]
             [winterval.icons :as icons]
+            [winterval.model :as m]
             [winterval.nav :as nav]
             [winterval.timer :as t]
             [winterval.ui :as ui]
@@ -963,7 +963,7 @@
        [:span (sx :strong-sm) (str/join ", " (map #(str/join " + " (map short-day %)) l))]
        (week-strip {:setup/groups (mapv (fn [d] {:setup/lifts [] :setup/days d}) l)})])]
    (ui/button (sx :full {:size :lg :on {:click [[:plan/shape-apply]]}})
-     "Next: pick " (* days lifts) (if (= 1 (* days lifts)) " lift" " lifts"))
+              "Next: pick " (* days lifts) (if (= 1 (* days lifts)) " lift" " lifts"))
    (ui/button (sx :full {:variant :ghost :on {:click [[:plan/shape-close]]}}) "Back to the days")])
 
 (defn- save-note
@@ -1007,8 +1007,8 @@
          (ui/card-footer
            ;; sticks above the tab bar, so Save and what it does stay in
            ;; reach while a lift's bells are picked
-           {:class ["sticky" "bottom-[calc(4.5rem+env(safe-area-inset-bottom))]" "z-10"
-                    "border-t" "bg-card" "py-3"]}
+          {:class ["sticky" "bottom-[calc(4.5rem+env(safe-area-inset-bottom))]" "z-10"
+                   "border-t" "bg-card" "py-3"]}
            [:div (sx [:stack-tight :full])
             (if (seq errs)
               [:div (sx :stack-xs {:role "status"})
@@ -1021,7 +1021,7 @@
             [:div (sx :inline)
              (ui/button {:variant :ghost :on {:click [[:plan/cancel]]}} "Cancel")
              (ui/button (sx :grow {:size :lg :disabled (boolean (seq errs)) :on {:click [[:plan/save]]}})
-               "Save plan")]]))))))
+                        "Save plan")]]))))))
 
 (defn- fmt-kg [n]
   (str (.toLocaleString n "en-GB") " kg"))
@@ -1124,7 +1124,7 @@
                label (get-in m/family-index [fam :family/name] (ex-name* exercise))
                ;; light/heavy as plain "16/24": badge boxes squeezed the name out at 360px
                body  (list (fam-icon fam) [:span (sx :chip-name) label]
-                       [:span (sx :chip-kg) light-kg "/" heavy-kg])]]
+                           [:span (sx :chip-kg) light-kg "/" heavy-kg])]]
      (if current?
        [:button (sx [:lift-chip :lift-chip-tap]
                     {:type "button" :replicant/key (str g "-" i)
@@ -1446,15 +1446,15 @@
                    (map (juxt :track/exercise #(get-in % [:track/timing :timing/rest-s])))
                    distinct)]
     (when (seq rests)
-     (ui/card {}
-      (ui/card-header {} (ui/card-title {} "Rest between sets"))
-      (ui/card-content (sx :content-gap)
-        (for [[ex-id secs] rests]
-          (ui/label {:replicant/key (str ex-id)}
-            (:exercise/name (m/exercises ex-id))
-            (ui/select {:on {:change [[:set-rest ex-id :event/target.value]]}}
-              (for [s rest-options]
-                [:option {:value (str s) :selected (= s secs)} (str s " s")])))))))))
+      (ui/card {}
+        (ui/card-header {} (ui/card-title {} "Rest between sets"))
+        (ui/card-content (sx :content-gap)
+          (for [[ex-id secs] rests]
+            (ui/label {:replicant/key (str ex-id)}
+              (:exercise/name (m/exercises ex-id))
+              (ui/select {:on {:change [[:set-rest ex-id :event/target.value]]}}
+                (for [s rest-options]
+                  [:option {:value (str s) :selected (= s secs)} (str s " s")])))))))))
 
 (defn- timer-card [state]
   (ui/card {}
@@ -1506,11 +1506,11 @@
                            "No backup made on this phone yet.")]
       (ui/textarea {:readonly true :rows 4 :value (pr-str (:athlete state))})
       (ui/label {} "Restore: choose a backup file"
-        (ui/input {:type "file" :accept "application/json,.json,text/plain,.txt,.edn"
-                   :on {:change [[:import-file :event/target]]}}))
+                (ui/input {:type "file" :accept "application/json,.json,text/plain,.txt,.edn"
+                           :on {:change [[:import-file :event/target]]}}))
       (ui/label {} "or paste a backup, then tap outside the box"
-        (ui/textarea (merge {:rows 3 :on {:change [[:import :event/target.value]]}}
-                            (error-attrs state :import))))
+                (ui/textarea (merge {:rows 3 :on {:change [[:import :event/target.value]]}}
+                                    (error-attrs state :import))))
       (field-error state :import)])
    (when-let [raw (:unreadable state)]
      (folded "Unreadable data"

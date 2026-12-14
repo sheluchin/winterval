@@ -1,0 +1,32 @@
+;; cljfmt: the community Clojure style guide's indentation (cljfmt's
+;; default), plus how this project's macros and UI components indent.
+;; Run `bb fmt`; the pre-commit hook checks staged files.
+{:function-arguments-indentation :community
+ ;; keep the spaces that line columns up (let bindings, cond pairs, maps)
+ :remove-multiple-non-indenting-spaces? false
+ :sort-ns-references? true
+ :extra-indents {;; guardrails: like defn and def
+                 >defn            [[:inner 0]]
+                 >defn-           [[:inner 0]]
+                 >def             [[:block 1]]
+                 ;; fulcro-spec: a body indented 2, however long the :covers map before it
+                 specification    [[:inner 0]]
+                 behavior         [[:inner 0]]
+                 component        [[:inner 0]]
+                 assertions       [[:inner 0]]
+                 when-mocking     [[:inner 0]]
+                 when-mocking!    [[:inner 0]]
+                 provided         [[:inner 0]]
+                 provided!        [[:inner 0]]
+                 ;; UI components (winterval.ui): attributes, then children
+                 ;; nested like hiccup, so deep trees don't drift right
+                 card             [[:block 1]]
+                 card-header      [[:block 1]]
+                 card-content     [[:block 1]]
+                 card-footer      [[:block 1]]
+                 card-title       [[:block 1]]
+                 card-description [[:block 1]]
+                 tabs-list        [[:block 1]]
+                 label            [[:block 1]]
+                 select           [[:block 1]]
+                 folded           [[:block 1]]}}

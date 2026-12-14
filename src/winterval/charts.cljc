@@ -233,7 +233,6 @@
                  :fill (ink :label) :class ["tabular-nums"]} (fmt (long v))]])
       (for [[i {:keys [start done planned]}] (map-indexed vector weeks)
             :let [x    (+ (x-of i) (/ (- band bar-w) 2))
-                  sel? (= start selected)
                   yd   (y done)
                   yp   (y (+ done planned))
                   gap* (if (and (pos? done) (pos? planned)) (:gap geom) 0)

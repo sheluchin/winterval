@@ -5,3 +5,4 @@ public/js/
 .nrepl-port
 target/
 deploy/certs/
+.clj-kondo/.cache/

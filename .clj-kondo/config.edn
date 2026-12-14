@@ -1,0 +1,12 @@
+{:linters {;; see hooks/threading.clj: a threading form that breaks over lines
+           ;; puts each step on its own line
+           :winterval/threading-one-per-line {:level :warning}
+           ;; => is used inside guardrails spec vectors, which kondo doesn't count
+           :unused-referred-var {:exclude {com.fulcrologic.guardrails.malli.core [=>]}}}
+ :hooks   {:analyze-call {clojure.core/->      hooks.threading/one-per-line
+                          clojure.core/->>     hooks.threading/one-per-line
+                          clojure.core/some->  hooks.threading/one-per-line
+                          clojure.core/some->> hooks.threading/one-per-line
+                          clojure.core/cond->  hooks.threading/one-per-line
+                          clojure.core/cond->> hooks.threading/one-per-line
+                          clojure.core/as->    hooks.threading/one-per-line}}}

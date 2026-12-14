@@ -1,5 +1,5 @@
 (ns winterval.ui-test
-  (:require [fulcro-spec.core :refer [specification behavior component assertions =>]]
+  (:require [fulcro-spec.core :refer [specification assertions =>]]
             [winterval.ui :as sut]))
 
 (def families

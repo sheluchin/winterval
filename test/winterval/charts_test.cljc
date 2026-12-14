@@ -1,5 +1,5 @@
 (ns winterval.charts-test
-  (:require [fulcro-spec.core :refer [specification behavior assertions =>]]
+  (:require [fulcro-spec.core :refer [specification assertions =>]]
             [winterval.charts :as sut]
             [winterval.engine :as e]
             [winterval.model :as model]))

@@ -34,7 +34,16 @@ guide section for the screen you touched.
 - Engine and builders are pure `>defn`s with fulcro-spec specs sealed with
   `:covers` (fully qualified symbols; `reseal!` needs an absolute path).
 - Styles and component attributes are maps (`views/styles`, `ui/recipes`).
-- Tasks: `bb test`, `bb dev`, `bb release`, `bb serve`, `bb plan`, `bb certs`, `bb deploy`.
+- Tasks: `bb test`, `bb dev`, `bb release`, `bb serve`, `bb plan`, `bb certs`, `bb deploy`,
+  `bb fmt`, `bb lint`, `bb hooks`.
+- Style: cljfmt with `.cljfmt.edn` (community indentation; UI components
+  and spec macros indent as blocks) and clj-kondo with `.clj-kondo/config.edn`,
+  which fails on any warning. A threading form either fits one line or puts
+  each step on its own line (`.clj-kondo/hooks/threading.clj`).
+- `bb hooks` turns on `.githooks/pre-commit`: it checks the staged Clojure
+  files with both. Fix formatting with `bb fmt`; don't skip the hook.
+- After adding a dependency, refresh library lint configs:
+  `clj-kondo --copy-configs --dependencies --lint "$(clojure -Spath -M:test)"`.
 
 ## Hosting
 

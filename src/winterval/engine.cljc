@@ -323,7 +323,9 @@
   "A schedule slot from a track id, its prescription and its log entry, if any."
   [id rx entry]
   [:keyword ::ms/rx [:maybe ::ms/log-entry] => ::ms/sched-slot]
-  (cond-> {:track id :rx rx :outcome (:log/outcome entry)} (:log/sets entry) (assoc :sets (:log/sets entry)) (:log/note entry) (assoc :note (:log/note entry))
+  (cond-> {:track id :rx rx :outcome (:log/outcome entry)}
+    (:log/sets entry)   (assoc :sets (:log/sets entry))
+    (:log/note entry)   (assoc :note (:log/note entry))
     (:log/effort entry) (assoc :effort (:log/effort entry))
     (:log/actual entry) (assoc :actual (:log/actual entry))))
 
@@ -670,7 +672,7 @@
     (vec (concat
           (when (zero? n) ["Add a training day."])
           (when (> n 3) ["Plan at most 3 training days, each done twice a week."])
-          (for [[g {:setup/keys [lifts days]}] (map-indexed vector groups)
+          (for [[g {:setup/keys [lifts]}] (map-indexed vector groups)
                 msg (concat
                      (when (empty? lifts) ["Pick at least one lift."])
                      (when (> (count lifts) 3) ["Pick at most 3 lifts, so a session stays under about 30 minutes."])

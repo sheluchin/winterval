@@ -1,6 +1,7 @@
 (ns winterval.engine-test
   (:require [fulcro-spec.core :refer [specification behavior component assertions =>]]
             [winterval.engine :as sut]
+            [winterval.malli-specs]
             [winterval.model :as model]))
 
 ;; --- Fixtures ----------------------------------------------------------------
@@ -340,7 +341,7 @@
         done2  (-> [] (log-session {}) (log-session {}))
         ;; four done light swing sessions: 4, 6, 8, 10 sets -> at the top
         top    (vec (map-indexed (fn [i sets] (entry (inc (* 2 i)) :swing-light
-                                                    (rx 16 sets [10] model/emom) :done))
+                                                     (rx 16 sets [10] model/emom) :done))
                                  [4 6 8 10]))]
     (assertions
       "reports :repeat with the same prescription after a non-done session"
@@ -446,7 +447,6 @@
       "an empty schedule is week 1 with no finish date"
       (sut/progress []) => {:done 0 :total 0 :week 1 :weeks 0 :finish nil})))
 
-
 ;; --- Plan setup --------------------------------------------------------------
 
 (defn- lift [id l h] {:lift/exercise id :lift/light-kg l :lift/heavy-kg h})
@@ -488,7 +488,10 @@
       (get-in c [:cycle/tracks :goblet-squat-heavy :track/advance]) => {:advance/type :below :advance/track :goblet-squat-light}
       "with three lifts, lift 3 is heavy on Day A again"
       (-> (sut/build-cycle ex (update-in snatch+squat [:setup/groups 0 :setup/lifts] conj (lift :kb/get-up 12 16)))
-          :cycle/week first :day/slots peek) => :get-up-heavy
+          :cycle/week
+          first
+          :day/slots
+          peek) => :get-up-heavy
       "with one lift, Day A is heavy and Day B light"
       (mapv :day/slots (:cycle/week (sut/build-cycle ex (update-in snatch+squat [:setup/groups 0 :setup/lifts] subvec 0 1))))
       => [[:snatch-heavy] [:snatch-light]]
@@ -1038,8 +1041,9 @@
       "has no effort for a week with no rated lifts"
       (contains? (first wks) :effort) => false
       "averages the week's effort ratings to one decimal"
-      (:effort (first (sut/work-weeks ex (-> a1 (update :athlete/log sut/set-effort 0 :swing-heavy 6)
-                                               (update :athlete/log sut/set-effort 0 :cp-light 7))
+      (:effort (first (sut/work-weeks ex (-> a1
+                                             (update :athlete/log sut/set-effort 0 :swing-heavy 6)
+                                             (update :athlete/log sut/set-effort 0 :cp-light 7))
                                       "2026-11-16"))) => 6.5)))
 
 (specification {:covers {`winterval.engine/effort-avg "2b435a"}} "effort-avg"
