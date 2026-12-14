@@ -8,7 +8,11 @@
   <meta name="winterval-build" content="{{build}}" data-v="{{v}}">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#14161a">
+  <!-- The browser bar's colour for each theme: css/theme.css's --background
+       (oklch(0.145 0 0) dark, oklch(1 0 0) light), so the bar blends with the
+       page. The script below and apply-theme! in app.cljs read data-dark and
+       data-light; manifest.webmanifest repeats the dark one. -->
+  <meta name="theme-color" content="#0a0a0a" data-dark="#0a0a0a" data-light="#ffffff">
   <!-- The saved theme before the first paint, so a light-theme start doesn't
        flash dark. Reads the app's own save and never writes. Keep it in step
        with apply-theme! in app.cljs. Any edit changes its CSP hash in
@@ -19,7 +23,8 @@
       var d = !t || t[1] == "dark" || (t[1] == "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
       document.documentElement.classList.toggle("dark", d);
       document.querySelector("meta[name=color-scheme]").content = d ? "dark" : "light";
-      document.querySelector("meta[name=theme-color]").content = d ? "#14161a" : "#ffffff";
+      var m = document.querySelector("meta[name=theme-color]");
+      m.content = d ? m.dataset.dark : m.dataset.light;
     } catch (e) {}
   </script>
   <title>winterval</title>

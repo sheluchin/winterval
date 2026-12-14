@@ -61,4 +61,4 @@ those files and rerun the task, never the server by hand.
 - The `gym.local` name is published from `the LAN DNS repo`
   (`its hosts file`, `its name task`).
 - The phone's data belongs to the origin `https://gym.local`. Changing the
-  host or port strands it there: move it with Settings → Backup first.
+  host or port strands it there: move it with Settings → Backup and restore first.

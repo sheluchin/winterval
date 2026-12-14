@@ -92,12 +92,12 @@
   {:step 0 :bells [] :fams [] :days []})
 
 (defonce !state
-  (atom (let [{:keys [athlete unreadable new?]} (load-athlete)] (cond-> {:athlete athlete :tab (initial-tab) :now (js/Date.now) :undo () :rev 0 :build (build-id) :backup/last (load-backed-up)} new? (assoc :welcome welcome-start) unreadable (assoc :unreadable unreadable :toast {:text "Saved data couldn't be read, so the app started fresh. Your old data is in Settings → Unreadable data." :until (+ (js/Date.now) 20000)})))))
+  (atom (let [{:keys [athlete unreadable new?]} (load-athlete)] (cond-> {:athlete athlete :tab (initial-tab) :now (js/Date.now) :undo () :rev 0 :build (build-id) :backup/last (load-backed-up)} new? (assoc :welcome welcome-start) unreadable (assoc :unreadable unreadable :toast {:text (str "Saved data couldn't be read, so the app started fresh. Your old data is in " (voc/path :settings :unreadable) ".") :until (+ (js/Date.now) 20000)})))))
 
 (defn save! [athlete]
   (try (.setItem js/localStorage storage-key (pr-str athlete)) nil
        (catch :default _
-         "Couldn't save on this phone (storage full or blocked). Copy a backup from Settings → Backup.")))
+         (str "Couldn't save on this phone (storage full or blocked). Copy a backup from " (voc/path :settings :backup) "."))))
 
 ;; --- Backups -----------------------------------------------------------------
 
@@ -394,7 +394,7 @@
                                    (e/change-plan m/exercises (:athlete state) setup' (today-date)))]
       (cond
         (seq errs)         (toast state (str "Can't change the plan: " (first errs)) false)
-        (not= :lifts kind) (toast state "That would start a new plan. Use Plan › Change plan for that." false)
+        (not= :lifts kind) (toast state (str "That would start a new plan. Use " (voc/path :weeks :change-plan) " for that.") false)
         :else              (-> state
                                (assoc :athlete athlete)
                                (update :actual/today dissoc id)
@@ -605,7 +605,7 @@
                          :days "Training days updated. Your progress is kept."
                          :lifts "Plan updated. Your progress is kept."
                          :new  (if archived?
-                                 "New plan started. Your previous plan is under Earlier plans in Change plan."
+                                 (str "New plan started. Your previous plan is under " (voc/path :weeks :change-plan :earlier-plans) ".")
                                  "Plan updated."))))))))
 
     :work/metric  (assoc state :work/metric (first args))
@@ -638,13 +638,14 @@
       (-> state
           (assoc :athlete athlete :tab :today)
           (dissoc :welcome)
-          (toast "Your plan is ready. Change it any time in Stats → Change plan.")))
+          (toast (str "Your plan is ready. Change it any time in " (voc/path :weeks :change-plan) "."))))
 
     :import (let [x (try (upgrade (reader/read-string (first args))) (catch :default _ nil))]
               (if (valid? x)
                 (-> state (assoc :athlete x) (update :errors dissoc :import) (toast "Backup restored."))
                 (assoc-in state [:errors :import]
-                          "That isn't a winterval backup. Copy the whole text from Backup on the old phone, starting with {.")))
+                          (str "That isn't a winterval backup. Copy the whole text from " (voc/path :settings :backup)
+                               " on the old phone, starting with {."))))
 
     :import-file (do (read-backup-file! (first args)) state)
 
@@ -842,18 +843,19 @@
 (defonce dark-mq (some-> js/window .-matchMedia (.call js/window "(prefers-color-scheme: dark)")))
 
 (defn- apply-theme!
-  "The .dark class on <html>, the color-scheme meta and the browser bar's
-  colour, from the theme setting; Match phone follows the phone's own
-  setting. index.html's inline script does the same before the first
-  paint: keep the two in step."
+  "The .dark class on <html> and the browser bar's colour, from the
+  theme setting; Match phone follows the phone's own
+  setting. The bar's two colours are the theme-color meta's data-dark and
+  data-light in index.html. index.html's inline script does the same
+  before the first paint: keep the two in step."
   [state]
   (let [dark? (case (get-in state [:athlete :athlete/prefs :theme] :dark)
                 :light false
                 :auto  (boolean (some-> dark-mq .-matches))
                 true)]
     (.toggle (.-classList js/document.documentElement) "dark" dark?)
-    (some-> (js/document.querySelector "meta[name=theme-color]")
-            (.setAttribute "content" (if dark? "#14161a" "#ffffff")))))
+    (when-let [m (js/document.querySelector "meta[name=theme-color]")]
+      (.setAttribute m "content" (.getAttribute m (if dark? "data-dark" "data-light"))))))
 
 (defn render! [state]
   (apply-theme! state)

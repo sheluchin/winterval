@@ -23,12 +23,12 @@
     "a calendar term reads as its mark then its legend word"
     (sut/cal-term :open) => "… In progress"))
 
-(specification {:covers {`winterval.guide/sections "02d394"
-                         `winterval.guide/text "9dbbe3,bf2468"
+(specification {:covers {`winterval.guide/sections "c5fe1f"
+                         `winterval.guide/text "9dbbe3,e61686"
                          `winterval.vocab/tabs "3f0cc5"
                          `winterval.vocab/outcomes "0509ba"
-                         `winterval.vocab/cal-marks "73dd90"
-                         `winterval.vocab/shortcuts "3c281d"}} "guide stays in sync with the UI"
+                         `winterval.vocab/cal-marks "3c281d"
+                         `winterval.vocab/shortcuts "2d5fb0"}} "guide stays in sync with the UI"
   (assertions
     "explains every tab, titled with the tab's own label"
     (set (keep (fn [s] (when (:tab s) [(:tab s) (:title s)])) sut/sections))
@@ -58,6 +58,23 @@
     (every? (fn [w] (some #(str/includes? % w) sut/quickstart)) ["first time" "−" "↶" "Missed"]) => true
     "starts with the welcome steps, since everything else follows from them"
     (str/includes? (first sut/quickstart) "first time") => true))
+
+(specification {:covers {`winterval.vocab/places "caa210"
+                         `winterval.vocab/place-name "7d038f,4e5d02"
+                         `winterval.vocab/path "a753d6,cb4138"}} "path"
+  (assertions
+    "names a tab with its tab bar label"
+    (v/place-name :weeks) => "Stats"
+    "names any other place with its places name"
+    (v/place-name :backup) => "Backup and restore"
+    "is nil for a place with no name"
+    (v/place-name :nowhere) => nil
+    "joins the names with one separator, →"
+    (v/path :weeks :change-plan :earlier-plans) => "Stats → Change plan → Earlier plans"
+    "of one place is just its name"
+    (v/path :settings) => "Settings"
+    "only names places, never a tab's key"
+    (every? (fn [[k]] (nil? (v/places k))) v/tabs) => true))
 
 (specification {:covers {`winterval.vocab/tab-aliases "0d2cc6" `winterval.vocab/tab-urls "ecac0d"}} "tab-aliases"
   (assertions

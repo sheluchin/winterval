@@ -1,7 +1,9 @@
 (ns winterval.vocab
   "Every user-facing word and mark that more than one screen uses: the views
   render from it and winterval.guide explains from it, so a rename here
-  changes both. guide_test fails if the guide stops covering any of it.")
+  changes both. guide_test fails if the guide stops covering any of it."
+  (:require [clojure.string :as str]
+            [com.fulcrologic.guardrails.malli.core :refer [>defn =>]]))
 
 (def outcomes
   "Rule 1: the same mark, word and variant wherever an outcome appears."
@@ -29,6 +31,31 @@
   (into {:plan :weeks :log :weeks}
         (map (fn [[k word]] [(keyword word) k]))
         tab-urls))
+
+(def places
+  "Names of the places that messages, hints and the guide point to with
+  `path`, besides the tabs: the Change plan button and editor, and headings
+  inside screens. The views title those places from here, so a pointer
+  can't name something that isn't there."
+  {:change-plan   "Change plan"
+   :earlier-plans "Earlier plans"
+   :bells         "Bells"
+   :backup        "Backup and restore"
+   :unreadable    "Unreadable data"})
+
+(>defn place-name
+  "What the app calls place `k`: a tab key's tab bar label, else its
+  `places` name; nil for neither."
+  [k]
+  [:keyword => [:maybe :string]]
+  (or (some (fn [[t label]] (when (= t k) label)) tabs) (places k)))
+
+(>defn path
+  "Where to find something, in the screen's own words: the place names
+  joined by →. (path :weeks :change-plan) is \"Stats → Change plan\"."
+  [& ks]
+  [[:+ [:fn place-name]] => :string]
+  (str/join " → " (map place-name ks)))
 
 (def weekdays
   "[key name] Monday first: the plan editor, Train and the engine's messages."

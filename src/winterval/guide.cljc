@@ -46,7 +46,7 @@
     :items ["You train on two days a week. Each lift is done on both days: once with a heavier bell, once with a lighter one. Train calls them Day A and Day B."
             "On the light day, the work grows a little each time you finish it: a couple more sets, or a longer ladder. The heavy day stays a bit easier than the light one, so you leave it feeling strong."
             "After several weeks the light day reaches its top. Then you move up a bell: your heavy bell becomes your light one, and the next size up becomes your heavy one."
-            "Want more than 3 lifts, or more days a week? Add another training day in Stats → Change plan, on two other weekdays."]}
+            (str "Want more than 3 lifts, or more days a week? Add another training day in " (v/path :weeks :change-plan) ", on two other weekdays.")]}
    {:id    :today
     :tab   :today
     :title (tab-label :today)
@@ -72,12 +72,13 @@
             "The faint line under the bars is how hard each week felt, from your ratings."
             (str "Month shows a calendar instead: " (cal-term :done) ", " (cal-term :partial) " (a lift fell short), "
                  (cal-term :open) " (some lifts logged) and " (cal-term :planned) " for days ahead.")
-            "Change plan is where you change your lifts, bells or training days. New days or bells keep your progress; a different exercise starts a fresh plan."
-            "Old plans stay in your history. Find them under Change plan → Earlier plans."]}
+            (str (v/place-name :change-plan) " is where you change your lifts, bells or training days. New days or bells keep your progress; a different exercise starts a fresh plan.")
+            (str "Old plans stay in your history. Find them under " (v/path :change-plan :earlier-plans) ".")]}
    {:id    :settings
     :tab   :settings
     :title (tab-label :settings)
-    :items ["Bells: tap the sizes you own, and the plan picks from these. A bell marked • is in use, so change it in Change plan first."
+    :items [(str (v/place-name :bells) ": tap the sizes you own, and the plan picks from these. A bell marked • is in use, so change it in "
+                 (v/place-name :change-plan) " first.")
             (str "You can also set the rest between sets, the timer's sound and vibration, and the theme: "
                  (str/join ", " (map second v/themes)) ".")
             (str "Your data lives only on this phone. Tap " (:button v/backup-nudge)

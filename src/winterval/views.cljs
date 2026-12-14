@@ -627,7 +627,7 @@
         (ui/card-description {}
           (if next
             "Your heavy bell becomes the light one; the next bell up becomes heavy. You can undo this."
-            "No heavier bell in your list. Add one in Settings, or keep going at these weights.")))
+            (str "No heavier bell in your list. Add one in " (voc/path :settings :bells) ", or keep going at these weights."))))
       (when next
         (ui/card-footer {}
           (ui/button (sx :full {:size :lg :on {:click [[:promote]]}}) "Move up a bell"))))))
@@ -992,7 +992,7 @@
     (ui/card {:emphasis :ring}
       (ui/card-header {}
         [:div (sx :between)
-         (ui/card-title {} (if (:plan/shape state) "Shape of your week" "Change plan"))
+         (ui/card-title {} (if (:plan/shape state) "Shape of your week" (voc/place-name :change-plan)))
          (when-not (:plan/shape state)
            (ui/button {:variant :outline :size :sm :on {:click [[:plan/shape-open]]}} "Shape ›"))])
       (if-let [shape (:plan/shape state)]
@@ -1145,7 +1145,7 @@
              (seq sched)    (str "Week " week " of " weeks)
              :else          "Your plan")]
       (if current?
-        (ui/button {:variant :outline :size :sm :on {:click [[:plan/edit]]}} "Change plan")
+        (ui/button {:variant :outline :size :sm :on {:click [[:plan/edit]]}} (voc/place-name :change-plan))
         (ui/button {:variant :outline :size :sm :on {:click [[:week/select this-monday]]}} "This week"))]
      [:div (sx :muted-xs)
       (plan-days setup)
@@ -1370,7 +1370,7 @@
   [plans]
   (when (> (count plans) 1)
     [:div (sx [:panel :panel-plain :stack-tight])
-     [:h3 (sx :h3) "Earlier plans"]
+     [:h3 (sx :h3) (voc/place-name :earlier-plans)]
      (for [[i {:keys [setup from ended sessions]}] (map-indexed vector (rest plans))
            :let [end (or ended (:date (peek sessions)) from)]]
        [:div (sx :between {:replicant/key (str "p" i)})
@@ -1428,7 +1428,7 @@
         used (set (map :track/kg (vals (:cycle/tracks (cycle* state)))))]
     (ui/card {}
       (ui/card-header {}
-        (ui/card-title {} "Bells")
+        (ui/card-title {} (voc/place-name :bells))
         (ui/card-description {} "Tap each bell you have, in kg. The plan editor offers these."))
       (ui/card-content (sx :content-gap)
         (bell-picker bells-kg used
@@ -1436,8 +1436,8 @@
                                              (vec (remove #{kg} bells-kg))
                                              (vec (sort (conj bells-kg kg))))]]))
         (field-error state :bells)
-        [:p (sx :muted-xs) "• is in your plan: change it in Change plan first."]
-        (ui/button {:variant :outline :on {:click [[:tab :weeks] [:plan/edit]]}} "Change plan")))))
+        [:p (sx :muted-xs) "• is in your plan: change it in " (voc/place-name :change-plan) " first."]
+        (ui/button {:variant :outline :on {:click [[:tab :weeks] [:plan/edit]]}} (voc/place-name :change-plan))))))
 
 (defn- schedule-card [state]
   (let [cycle (cycle* state)
@@ -1495,7 +1495,7 @@
       true  "Your data is kept on this phone even when it runs low on space."
       false "This phone may clear your data when it runs low on space. Copy a backup now and then."
       "Your data isn't protected from clean-ups on this address. Open the app from https://gym.local, or copy a backup.")]
-   (folded "Backup and restore"
+   (folded (voc/place-name :backup)
      [:div (sx :content-gap)
       [:p (sx :muted) "Your data lives on this phone only. Back up to save a file to Drive, email or anywhere your phone can share to."]
       [:div (sx :inline)
@@ -1513,7 +1513,7 @@
                                     (error-attrs state :import))))
       (field-error state :import)])
    (when-let [raw (:unreadable state)]
-     (folded "Unreadable data"
+     (folded (voc/place-name :unreadable)
        [:div (sx :content-gap)
         [:p (sx :muted) "This was saved on this phone but couldn't be read. Copy it before it's overwritten."]
         (ui/textarea {:readonly true :rows 4 :value raw})]))
@@ -1640,7 +1640,8 @@
          (ui/button {:type "button" :variant :ghost :on {:click [[:welcome/skip]]}} "Skip: try a sample plan")
          (ui/button {:type "button" :variant :outline :on {:click [[:welcome/step (dec step)]]}} "Back"))
        (ui/button {:type "submit" :disabled (not ready?)} (if (= 2 step) "Start training" "Next"))]]
-     [:p (sx :muted-xs) "You can change all of this later: bells in Settings, lifts and days in Stats → Change plan."]]))
+     [:p (sx :muted-xs) "You can change all of this later: bells in " (voc/path :settings :bells)
+      ", lifts and days in " (voc/path :weeks :change-plan) "."]]))
 
 (declare app-main)
 
