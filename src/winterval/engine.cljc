@@ -801,20 +801,23 @@
 
 (>defn- due-days
   "The day each schedule row counts toward on the plan line: the day it was
-  due. A logged session: its day, or the day it was due when done late.
-  A session not logged whose day has passed: the training days it was due
-  on, one after another from the last session before it. One still ahead:
-  its projected day."
-  [cycle rows today-date]
-  [::ms/cycle [:sequential ::ms/session] ::ms/date => [:vector ::ms/date]]
+  due, the first day of its own weekday (Day 1A's Monday, say) after the
+  session before it. A logged session counts on its day, or on the day it
+  was due when done later. One not logged whose day has passed counts on
+  that day, and the next one is due after it; one still ahead, on its
+  projected day."
+  [rows today-date]
+  [[:sequential ::ms/session] ::ms/date => [:vector ::ms/date]]
   (let [now (date->day today-date)]
     (loop [rows rows, prev nil, acc []]
-      (if-let [{:keys [date late-from slots]} (first rows)]
-        (let [due (when (and prev (not-any? :outcome slots))
-                    (next-training-day cycle (inc prev)))]
-          (if (and due (< due now))
-            (recur (rest rows) due (conj acc (day->date due)))
-            (recur (rest rows) (date->day date) (conj acc (or late-from date)))))
+      (if-let [{:keys [date weekday slots]} (first rows)]
+        (let [day  (date->day date)
+              due  (when prev (next-on (inc prev) weekday))
+              open (not-any? :outcome slots)]
+          (cond
+            (and due open (< due now)) (recur (rest rows) due (conj acc (day->date due)))
+            (and due (> day due))      (recur (rest rows) day (conj acc (day->date due)))
+            :else                      (recur (rest rows) day (conj acc date))))
         acc))))
 
 (>defn- weekly
@@ -832,18 +835,17 @@
         logs    (concat (mapcat :log (:athlete/history athlete)) (:athlete/log athlete))
         done    (reduce (fn [m e] (add m (:log/date e) (f (actual-rx e) (sets-done e)))) {} logs)
         sched   (schedule (:athlete/cycle athlete) exercises (:athlete/log athlete) today)
-        ;; every plan's sessions as [cycle rows]; earlier plans' rows built
-        ;; from their logs, so late ones carry :late-from too
+        ;; every plan's sessions as schedule rows; earlier plans' from their logs
         plans   (conj (mapv (fn [{:keys [cycle log]}]
-                              [cycle (mark-late cycle (vec (for [[n es] (sort-by key (group-by :log/session log))]
-                                                             (session-of cycle n (:log/date (first es))
-                                                                         (mapv #(sched-slot (:log/track %) (:log/rx %) %) es)))))])
+                              (for [[n es] (sort-by key (group-by :log/session log))]
+                                (session-of cycle n (:log/date (first es))
+                                            (mapv #(sched-slot (:log/track %) (:log/rx %) %) es))))
                             (:athlete/history athlete))
-                      [(:athlete/cycle athlete) sched])
-        asked   (reduce (fn [m [cyc rows]]
+                      sched)
+        asked   (reduce (fn [m rows]
                           (reduce (fn [m [{:keys [slots]} due]]
                                     (reduce (fn [m {:keys [rx]}] (add m due (f rx (:rx/sets rx)))) m slots))
-                                  m (map vector rows (due-days cyc rows today))))
+                                  m (map vector rows (due-days rows today))))
                         {} plans)
         planned (reduce (fn [m {:keys [date slots]}]
                           (reduce (fn [m {:keys [rx outcome]}]
