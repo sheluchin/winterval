@@ -31,8 +31,9 @@
 
 (defn- stamp!
   "Cache-bust the release: point index.html at main.js?v=<hash> and
-  style.css?v=<hash>, record the build in a <meta> the app shows in Settings,
-  and name the service worker cache after the same hash. Safe to rerun."
+  style.css?v=<hash>, and record the build in a <meta> the app shows in
+  Settings. The app registers sw.js?v=<hash> from that <meta>, so sw.js
+  itself is never edited. Safe to rerun."
   []
   (let [h     (content-hash ["public/js/main.js" "public/style.css"])
         build (str h " " (.format (java.text.SimpleDateFormat. "yyyy-MM-dd HH:mm") (java.util.Date.)))
@@ -44,10 +45,6 @@
               (str/replace #"\s*<meta name=\"winterval-build\"[^>]*>" "")
               (str/replace "<meta charset=\"utf-8\">"
                            (str "<meta charset=\"utf-8\">\n  <meta name=\"winterval-build\" content=\"" build "\">"))))
-    (spit "public/sw.js"
-          (-> (slurp "public/sw.js")
-              (str/replace #"const CACHE = \"winterval-[^\"]*\";" (str "const CACHE = \"winterval-" h "\";"))
-              (str/replace asset with)))
     (println (str "Build " build))))
 
 (defn test

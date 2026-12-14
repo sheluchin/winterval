@@ -883,5 +883,8 @@
   (request-persist!)
   (js/setInterval tick! 250)
   (when (.-serviceWorker js/navigator)
-    (-> (.register (.-serviceWorker js/navigator) "sw.js") (.catch (fn [_]))))
+    ;; the build's hash in the URL: sw.js names its cache after it, and a
+    ;; new build's URL makes the browser install the new worker
+    (-> (.register (.-serviceWorker js/navigator) (str "sw.js?v=" (first (str/split (build-id) #" "))))
+        (.catch (fn [_]))))
   (render! @!state))

@@ -1,11 +1,15 @@
-// Offline support. `bb release` stamps the cache name and the ?v= asset URLs.
+// Offline support. The app registers this file as sw.js?v=<build>, the hash
+// `bb release` writes into index.html, so this file itself never changes:
+// V names the cache and the ?v= asset URLs, and a new build's URL makes the
+// browser install the new worker.
 //  - Page loads (any ./?tab=… URL): network first, so a new build shows on the
 //    first launch after a deploy; offline, or no answer within NAV_WAIT_MS, the
 //    cached app shell, which reads ?tab= itself.
 //  - ?v=-stamped assets: cache first; a new build has new URLs.
 //  - Everything else: from the cache, refreshed in the background.
-const CACHE = "winterval-b041c9ba";
-const SHELL = ["./", "index.html", "style.css?v=b041c9ba", "js/main.js?v=b041c9ba", "manifest.webmanifest",
+const V = new URL(location).searchParams.get("v") || "dev";
+const CACHE = "winterval-" + V;
+const SHELL = ["./", "index.html", `style.css?v=${V}`, `js/main.js?v=${V}`, "manifest.webmanifest",
                "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"];
 const NAV_WAIT_MS = 3000;
 
