@@ -1,8 +1,11 @@
 <!DOCTYPE html>
+<!-- The page template. bb release (and bb dev) fill in {{build}}, the build
+     the app shows in Settings, and {{v}}, the hash that cache-busts main.js
+     and style.css, and write public/index.html. -->
 <html lang="en" class="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="winterval-build" content="b041c9ba 2026-12-12 16:34">
+  <meta name="winterval-build" content="{{build}}">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#14161a">
@@ -23,10 +26,10 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=b041c9ba">
+  <link rel="stylesheet" href="style.css?v={{v}}">
 </head>
 <body>
   <div id="app"></div>
-  <script src="js/main.js?v=b041c9ba"></script>
+  <script src="js/main.js?v={{v}}"></script>
 </body>
 </html>

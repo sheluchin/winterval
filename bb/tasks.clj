@@ -30,22 +30,24 @@
     (doseq [p paths] (.update md (fs/read-all-bytes p)))
     (subs (apply str (map #(format "%02x" %) (.digest md))) 0 8)))
 
+(defn- render-index!
+  "Write public/index.html from the template html/index.html: {{build}} is
+  the build the app shows in Settings, {{v}} the hash that cache-busts
+  main.js and style.css (and names the service worker's cache, through
+  sw.js?v=, which the app registers from the build)."
+  [{:keys [build v]}]
+  (let [html (reduce-kv str/replace (slurp "html/index.html") {"{{build}}" build "{{v}}" v})]
+    (when-let [left (re-find #"\{\{\w+\}\}" html)]
+      (throw (ex-info (str "html/index.html: nothing fills " left) {})))
+    (spit "public/index.html" html)))
+
 (defn- stamp!
-  "Cache-bust the release: point index.html at main.js?v=<hash> and
-  style.css?v=<hash>, and record the build in a <meta> the app shows in
-  Settings. The app registers sw.js?v=<hash> from that <meta>, so sw.js
-  itself is never edited. Safe to rerun."
+  "Name the release after a hash of main.js and style.css, and write
+  index.html with it. Safe to rerun."
   []
   (let [h     (content-hash ["public/js/main.js" "public/style.css"])
-        build (str h " " (.format (java.text.SimpleDateFormat. "yyyy-MM-dd HH:mm") (java.util.Date.)))
-        asset #"(js/main\.js|style\.css)(\?v=[0-9a-f]+)?"
-        with  (str "$1?v=" h)]
-    (spit "public/index.html"
-          (-> (slurp "public/index.html")
-              (str/replace asset with)
-              (str/replace #"\s*<meta name=\"winterval-build\"[^>]*>" "")
-              (str/replace "<meta charset=\"utf-8\">"
-                           (str "<meta charset=\"utf-8\">\n  <meta name=\"winterval-build\" content=\"" build "\">"))))
+        build (str h " " (.format (java.text.SimpleDateFormat. "yyyy-MM-dd HH:mm") (java.util.Date.)))]
+    (render-index! {:build build :v h})
     (println (str "Build " build))))
 
 (defn test
@@ -94,6 +96,7 @@
                                     :desc "Port shown in the printed URLs; must match :dev-http"}}}}
   [{:keys [port]}]
   (sh "npm" "install" "--silent")
+  (render-index! {:build "dev" :v "dev"})
   (apply sh (tailwind-cmd {:minify false}))
   (let [tw (p/process (tailwind-cmd {:watch true :minify false}) {:inherit true})]
     (print-urls port)
@@ -159,5 +162,6 @@
   [_]
   (doseq [d ["public/js" ".shadow-cljs" ".cpcache"]]
     (fs/delete-tree d))
-  (fs/delete-if-exists "public/style.css")
+  (doseq [f ["public/style.css" "public/index.html"]]
+    (fs/delete-if-exists f))
   (println "Cleaned."))
