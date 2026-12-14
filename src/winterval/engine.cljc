@@ -849,6 +849,23 @@
   [::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
   (weekly (partial rx-work exercises) exercises athlete today))
 
+(>defn plan-weeks
+  "kg per week of the current plan, by plan week as Train counts them:
+  :asked is what the week's sessions prescribe, :done what its logged lifts
+  did (sets done, at the planned bell)."
+  [exercises sched]
+  [::ms/exercises ::ms/schedule => [:vector ::ms/week-work]]
+  (let [kg (fn [rx sets] (rx-work exercises rx sets))]
+    (->> (group-by :week sched)
+         (sort-by key)
+         (mapv (fn [[wk sessions]]
+                 (let [slots (mapcat :slots sessions)]
+                   {:week  wk
+                    :asked (reduce + 0 (map (fn [{:keys [rx]}] (kg rx (:rx/sets rx))) slots))
+                    :done  (reduce + 0 (map (fn [{:keys [rx outcome sets]}]
+                                              (if outcome (kg rx (or sets (:rx/sets rx))) 0))
+                                            slots))}))))))
+
 (>defn rep-weeks
   "Reps per calendar week of one main exercise (`family`), whichever of its
   variations was done, over every plan: done and planned. One-arm lifts

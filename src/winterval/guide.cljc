@@ -51,6 +51,7 @@
     :tab   :today
     :title (tab-label :today)
     :items ["Train shows your next workout. Each lift has a tab at the top, and a ✓ marks the ones you've logged."
+            "The little chart beside the week is your whole plan, one bar per week: blue is done, grey is still to come, and amber marks this week. Tap it to open Stats."
             "A lift's card shows the bell, the pace or rest, how many sets and how many reps. Tap (i) to read the workout in plain words."
             "Start timer counts you in, then beeps when it's time to lift. Some lifts go every minute: start a set on each beep."
             "Other lifts rest between sets: tap the Finished button when you put the bell down, and your rest counts down to the next one."

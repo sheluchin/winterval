@@ -1043,6 +1043,23 @@
       "keeps one decimal"
       (sut/effort-avg (-> l (sut/set-effort 0 :swing-heavy 6) (sut/set-effort 0 :cp-light 7))) => 6.5)))
 
+(specification {:covers {`winterval.engine/plan-weeks "102626,f2a2c9"}} "plan-weeks"
+  (let [l0 (log-session [] {})]   ; Day A done Mon 16 Nov
+    (assertions
+      "is one entry per plan week, numbered as Train counts them"
+      (mapv :week (sut/plan-weeks ex (sut/schedule cyc ex [] "2026-11-12"))) => [1 2 3 4 5 6 7 8]
+      "asks the kg of every session in the week, logged or not: Day A 1056 + Day B 928"
+      (:asked (first (sut/plan-weeks ex (sut/schedule cyc ex [] "2026-11-12")))) => 1984
+      "does nothing before anything is logged"
+      (:done (first (sut/plan-weeks ex (sut/schedule cyc ex [] "2026-11-12")))) => 0
+      "counts a logged session's kg as done: swing 24 kg × 20 + clean & press 16 kg × 36"
+      (first (sut/plan-weeks ex (sut/schedule cyc ex l0 "2026-11-16"))) => {:week 1 :asked 1984 :done 1056}
+      "counts the sets done: one swing set fewer is 240 kg less"
+      (:done (first (sut/plan-weeks ex (sut/schedule cyc ex (sut/adjust-sets l0 0 :swing-heavy -1) "2026-11-16"))))
+      => 816
+      "is empty for an empty schedule"
+      (sut/plan-weeks ex []) => [])))
+
 (specification {:covers {`winterval.engine/rep-weeks "2899a2,f1ab26"}} "rep-weeks"
   (let [wk1 (fn [a fam] (first (sut/rep-weeks ex a "2026-11-16" fam)))
         l0  (:athlete/log a1)]

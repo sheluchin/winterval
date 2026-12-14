@@ -108,6 +108,38 @@
          (when (pos? r) (str " Q" (+ x w) "," y0 " " (+ x w) "," (+ y0 r)))
          " V" y1 " Z")))
 
+;; --- The plan at a glance, for Train's header (SVG) -----------------------------
+
+(def strip-geom
+  "Two text lines tall, so it sits beside Train's heading without adding height."
+  {:w 112 :h 40 :base 34})
+
+(>defn plan-strip
+  "The whole plan in a thumbnail: one column per plan week, as tall as the
+  kg it asks for, Done hue as far as it's done, gray for the rest; a tick
+  in today's amber under the week Train is on. No axis or labels: Stats
+  has the detail. `aria` describes it."
+  [weeks current aria]
+  [[:vector ::ms/week-work] pos-int? :string => vector?]
+  (let [{:keys [w h base]} strip-geom
+        n     (max 1 (count weeks))
+        top-v (max 1 (reduce max 0 (mapcat (juxt :asked :done) weeks)))
+        y     (fn [v] (- base (* (- base 2) (/ (min v top-v) top-v))))
+        band  (/ w n)
+        bar-w (min 10 (* band 0.7))]
+    (into [:svg {:viewBox (str "0 0 " w " " h) :width w :height h :role "img" :aria-label aria}]
+          (mapcat
+           (fn [i {:keys [week asked done]}]
+             (let [x (+ (* band i) (/ (- band bar-w) 2))]
+               (cond-> []
+                 (pos? asked) (conj [:path {:replicant/key (str "a" week) :fill (:planned ink)
+                                            :d (column-path x bar-w (y asked) base true)}])
+                 (pos? done)  (conj [:path {:replicant/key (str "d" week) :fill (:done ink)
+                                            :d (column-path x bar-w (y done) base true)}])
+                 (= week current) (conj [:rect {:replicant/key "now" :x x :y (+ base 3) :width bar-w
+                                                :height 3 :rx 1.5 :fill "var(--viz-today)"}]))))
+           (range) weeks))))
+
 ;; --- Work over time, across plans (SVG) ----------------------------------------
 ;; One axis: kg moved per calendar week. Done = accent hue, Planned = gray,
 ;; as in the reps chart. Plan changes are dashed rules in the strong ink with

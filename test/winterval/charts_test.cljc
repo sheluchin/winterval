@@ -75,6 +75,25 @@
     "shows whole tonnes from 10"
     (sut/fmt-tonnes 12400) => "12t"))
 
+(specification {:covers {`winterval.charts/plan-strip "35525e,8cc437"}} "plan-strip"
+  (let [wks   [{:week 1 :asked 100 :done 100} {:week 2 :asked 200 :done 50} {:week 3 :asked 400 :done 0}]
+        svg   (sut/plan-strip wks 2 "Week 2 of 3")
+        fills (fn [k] (map (comp :replicant/key second) (filter #(= k (:fill (second %))) (nodes svg :path))))
+        top   (fn [k] (some #(when (= k (:replicant/key (second %))) (:d (second %))) (nodes svg :path)))]
+    (assertions
+      "is two text lines tall, so it fits beside Train's heading"
+      ((juxt :width :height) (second svg)) => [112 40]
+      "describes itself for screen readers"
+      ((juxt :role :aria-label) (second svg)) => ["img" "Week 2 of 3"]
+      "draws every week's ask in gray"
+      (fills "var(--viz-planned)") => ["a1" "a2" "a3"]
+      "draws done work over it in the Done hue, skipping weeks with nothing done"
+      (fills "var(--viz-done)") => ["d1" "d2"]
+      "scales columns to the biggest week: the largest ask reaches the top"
+      (boolean (re-find #",2(\.0)? " (top "a3"))) => true
+      "marks only the week Train is on, under its column"
+      (mapv (comp (juxt :replicant/key :y) second) (nodes svg :rect)) => [["now" 37]])))
+
 (specification {:covers {`winterval.charts/work-chart "67a1d3,d8c6e9"
                          `winterval.charts/column-path "726384,310fde"}} "work-chart"
   (let [weeks   [{:start "2026-11-16" :done 1000 :planned 0}

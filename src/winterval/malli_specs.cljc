@@ -246,6 +246,9 @@
                  [:asked {:optional true} nat-int?]
                  ;; mean effort (1-10) of the week's rated lifts, when any are
                  [:effort {:optional true} number?]]
+   ;; a week of the current plan as Train counts them (Week 1, 2, ...): kg
+   ;; its sessions ask for, and kg its logged lifts did
+   ::week-work  [:map [:week pos-int?] [:asked nat-int?] [:done nat-int?]]
    ;; one lift of the current plan: its logged sessions, planned against done
    ::lift-diff  [:map
                  [:track :keyword]

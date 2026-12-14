@@ -226,6 +226,9 @@
    :head-line   {:class ["text-lg" "font-semibold" "leading-tight"]}
    ;; a heading focused by script so screen readers start there: no ring
    :focus-target {:class ["outline-none"]}
+   ;; Train's plan thumbnail: a tap target no taller than the heading beside it
+   :plan-strip  {:class ["shrink-0" "rounded-md" "p-0.5" "cursor-pointer" "outline-none"
+                         "focus-visible:ring-2" "focus-visible:ring-ring"]}
    :lift-chip-tap {:class ["min-h-11" "hover:bg-muted"]}
    ;; the selected week's days in the month calendar
    :cal-week    {:class ["rounded-md" "bg-muted"]}
@@ -652,19 +655,26 @@
                (str/replace (:ago voc/backup-nudge) "{n}" (str due)))]
             (ui/button {:variant :outline :size :sm :on {:click [[:backup/share]]}}
                        (:button voc/backup-nudge))])
-         ;; kept to two short lines, so a lift fits one screen under it
-         [:div (sx :stack-xs)
-          [:h2 (sx :h3) "Week " week " · Day " (:day/label day)]
-          (let [row (first (filter #(= session (:session %)) (schedule* state)))]
-            (cond
-              (:late-from row)
-              [:p (sx :muted-xs) "Missed " (ch/fmt-date (:late-from row)) ". Do it today; later sessions move with it."]
-              ;; a rest day, or training on an extra day: either is fine
-              (and row (pos? (compare (:date row) (today-date state))))
-              [:p (sx :muted-xs) "Planned for " (ch/fmt-date (:date row))
-               ". Training today moves later sessions up."]
-              :else
-              [:p (sx :muted-xs) (weekday-name (e/weekday (e/date->day (today-date state))))]))]
+         ;; kept to two short lines, so a lift fits one screen under it; the
+         ;; plan at a glance sits beside them and opens Stats
+         [:div (sx :between)
+          [:div (sx :stack-xs)
+           [:h2 (sx :h3) "Week " week " · Day " (:day/label day)]
+           (let [row (first (filter #(= session (:session %)) (schedule* state)))]
+             (cond
+               (:late-from row)
+               [:p (sx :muted-xs) "Missed " (ch/fmt-date (:late-from row)) ". Do it today; later sessions move with it."]
+               ;; a rest day, or training on an extra day: either is fine
+               (and row (pos? (compare (:date row) (today-date state))))
+               [:p (sx :muted-xs) "Planned for " (ch/fmt-date (:date row))
+                ". Training today moves later sessions up."]
+               :else
+               [:p (sx :muted-xs) (weekday-name (e/weekday (e/date->day (today-date state))))]))]
+          (let [pw (e/plan-weeks m/exercises (schedule* state))]
+            (when (> (count pw) 1)
+              (let [label (str "Week " week " of " (count pw) ". Open Stats")]
+                [:button (sx :plan-strip {:type "button" :title label :on {:click [[:tab :weeks]]}})
+                 (ch/plan-strip pw week label)])))]
          ;; one lift on screen at a time; tabs switch, a mark shows what's logged
          (let [ids  (map (comp :track/id :track) slots)
                cur  (or (some #{(:today/lift state)} ids)
