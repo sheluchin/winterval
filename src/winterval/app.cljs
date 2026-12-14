@@ -71,11 +71,20 @@
 
 (defn initial-tab [] (:tab (url-place (.-href js/location))))
 
+(defn- build-meta
+  "Attribute `attr` of the build <meta> `bb release` fills into index.html."
+  [attr]
+  (some-> (js/document.querySelector "meta[name=winterval-build]") (.getAttribute attr)))
+
 (defn build-id
-  "The release stamp `bb release` writes into index.html; \"dev\" otherwise."
+  "The build as Settings shows it, hash and date; \"dev\" otherwise."
   []
-  (or (some-> (js/document.querySelector "meta[name=winterval-build]") (.getAttribute "content"))
-      "dev"))
+  (or (build-meta "content") "dev"))
+
+(defn build-v
+  "The build's hash: the ?v= that names the service worker's cache."
+  []
+  (or (build-meta "data-v") "dev"))
 
 (def welcome-start
   "The first-run steps' empty answers: shown when the phone has no saved
@@ -885,6 +894,6 @@
   (when (.-serviceWorker js/navigator)
     ;; the build's hash in the URL: sw.js names its cache after it, and a
     ;; new build's URL makes the browser install the new worker
-    (-> (.register (.-serviceWorker js/navigator) (str "sw.js?v=" (first (str/split (build-id) #" "))))
+    (-> (.register (.-serviceWorker js/navigator) (str "sw.js?v=" (build-v)))
         (.catch (fn [_]))))
   (render! @!state))
