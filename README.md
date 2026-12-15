@@ -62,9 +62,37 @@ bb serve      # serve public/ on the LAN on port 8090
 
 The release build in `public/` is static files. Any host that serves them
 over HTTPS works, and HTTPS is needed for the app to install and work
-offline. `bb deploy` and `bb certs` are my own setup: an nginx container on
-a home server with a local certificate authority, configured in
-`deploy/site.edn`.
+offline.
+
+## Deploying to your own server
+
+`bb deploy` is how I host it: an nginx container on a home server, with a
+certificate from a local certificate authority so a phone on the LAN trusts
+it.
+
+1. Set the name and port in `deploy/site.edn` (`:host`, `:port`).
+2. Run `bb certs`. It makes the CA and the server certificate in
+   `deploy/certs/` (git-ignored) and prints how to install the CA on
+   Android once.
+3. Tell `bb deploy` where the server is. These values stay out of git: it
+   reads them from `deploy/.env` (git-ignored), and shell variables with
+   the same names override the file.
+
+   ```sh
+   WINTERVAL_SSH=myserver            # SSH host; an ~/.ssh/config alias works
+   WINTERVAL_DIR=/srv/winterval      # directory on the server
+   WINTERVAL_BIND=                   # optional: address to publish port 443 on
+   ```
+
+   I keep them in a [1Password Environment](https://www.1password.dev/environments)
+   whose local .env file destination is `deploy/.env`, so the values never
+   sit on disk. A plain `deploy/.env` file works the same way.
+4. Run `bb deploy`. It builds, renews the certificate when due, copies the
+   site over one SSH connection, starts or reloads the container, and checks
+   that the new build is live. The server needs Docker and rsync.
+
+`bb deploy --local` runs the same container on this machine on port 8443,
+with no server settings needed.
 
 Other tasks: `bb plan` prints a sample plan week by week, `bb lint` and
 `bb fmt` check style, and `bb hooks` turns on the pre-commit check.
