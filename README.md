@@ -111,3 +111,7 @@ Other tasks: `bb plan` prints a sample plan week by week, `bb lint` and
   specifications.
 - The in-app guide is data (`src/winterval/guide.cljc`). Its tests fail when
   a screen or mark has no explanation.
+
+## License
+
+[MIT](LICENSE)
