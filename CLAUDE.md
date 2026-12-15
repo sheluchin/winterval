@@ -47,10 +47,17 @@ guide section for the screen you touched.
 
 ## Hosting
 
-The phone uses the app at https://gym.local: an nginx container on the
-home server, defined by `deploy/site.edn` and `deploy/nginx.conf`
-and run by `bb deploy` (code in `bb/site.clj`). Keep it reproducible: change
-those files and rerun the task, never the server by hand.
+The phone uses the app at https://gym.local: an nginx container on a home
+server, defined by `deploy/site.edn` and `deploy/nginx.conf` and run by
+`bb deploy` (code in `bb/site.clj`). Keep it reproducible: change those
+files and rerun the task, never the server by hand.
+
+- Which server and where on it (SSH host, directory, bind address) stay out
+  of git: `bb deploy` reads them from `deploy/.env`, which a 1Password
+  Environment serves (local .env file destination). Names and meanings are
+  in `site/server-env`. Shell variables of the same names override it.
+  Never write these values into tracked files or commit messages.
+  Machine-specific notes go in `CLAUDE.local.md` (git-ignored).
 
 - `bb certs` makes a local CA and the server certificate in `deploy/certs/`
   (git-ignored: private keys). The phone trusts the CA once; a new CA means
@@ -58,7 +65,6 @@ those files and rerun the task, never the server by hand.
 - `bb deploy` builds, renews the certificate when due, rsyncs to the server
   over one SSH connection, reloads or recreates the container, and checks
   the live build. `bb deploy --local` runs the same container here on 8443.
-- The `gym.local` name is published from `the LAN DNS repo`
-  (`its hosts file`, `its name task`).
+- The `gym.local` name is published on the LAN by mDNS, outside this repo.
 - The phone's data belongs to the origin `https://gym.local`. Changing the
   host or port strands it there: move it with Settings → Backup and restore first.

@@ -1,7 +1,8 @@
 (ns site
   "Hosting the release build: a local certificate authority, and an nginx
-  container serving public/ over HTTPS, on the home server or on this
-  machine. Settings live in deploy/site.edn, nginx's in deploy/nginx.conf.
+  container serving public/ over HTTPS, on a server or on this machine.
+  Settings live in deploy/site.edn, nginx's in deploy/nginx.conf, and the
+  server's address and paths in deploy/.env (`server-env`), out of git.
 
   Why HTTPS on a LAN: the service worker (offline use) and the browser's
   persistent-storage grant only exist in a secure context, and the phone's
@@ -20,6 +21,41 @@
 (def label "winterval.config")
 
 (defn config [] (edn/read-string (slurp "deploy/site.edn")))
+
+(def env-file
+  "Where 1Password serves the server settings: an Environment with a local
+  .env file destination at this path. Git-ignored."
+  "deploy/.env")
+
+(def server-env
+  "The settings that say where the server is, kept out of git: each key's
+  variable, whether it's required, and what it holds."
+  {:ssh  ["WINTERVAL_SSH" true "SSH host (an ~/.ssh/config alias works)"]
+   :dir  ["WINTERVAL_DIR" true "directory on the server for site/, conf/ and certs/"]
+   :bind ["WINTERVAL_BIND" false "address to publish port 443 on; empty for every address"]})
+
+(defn- parse-env
+  "KEY=value lines, as in a .env file: comments, blank lines and `export`
+  are skipped, and one pair of quotes around a value is dropped."
+  [s]
+  (into {} (keep (fn [l]
+                   (when-let [[_ k v] (re-matches #"\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*" l)]
+                     [k (str/replace v #"^([\"'])(.*)\1$" "$2")])))
+        (str/split-lines s)))
+
+(defn server-config
+  "`server-env` from deploy/.env, where the shell's own variables win (so
+  `op run` or a plain export also works). Throws, saying what's missing,
+  unless the required ones are set."
+  []
+  (let [file (when (fs/exists? env-file) (parse-env (slurp env-file)))
+        value #(not-empty (or (System/getenv %) (get file %)))
+        cfg   (into {} (keep (fn [[k [var]]] (when-let [v (value var)] [k v]))) server-env)
+        miss  (for [[k [var req? what]] server-env :when (and req? (not (cfg k)))] (str var ": " what))]
+    (when (seq miss)
+      (throw (ex-info (str "The server settings aren't set. Unlock 1Password so it serves " env-file
+                           " (or export them in the shell). Missing:\n  " (str/join "\n  " miss)) {})))
+    cfg))
 
 (defn- cert [f] (str cert-dir "/" f))
 
@@ -195,7 +231,7 @@
 
 (defn deploy
   "Build the release, then serve it over HTTPS from an nginx container on
-  the server in deploy/site.edn (or here with --local), and check it's live.
+  the server in deploy/.env (or here with --local), and check it's live.
   Safe to rerun: certificates are renewed when due, files synced, and the
   container reloaded, or recreated when its settings changed."
   {:org.babashka/cli {:spec {:build {:coerce :boolean :default true :negatable true
@@ -203,7 +239,8 @@
                              :local {:coerce :boolean
                                      :desc "Run the container on this machine (see :local in deploy/site.edn)"}}}}
   [{:keys [build local]}]
-  (let [{:keys [host ssh dir port] :as cfg} (config)]
+  (let [{:keys [host port] :as cfg} (config)
+        {:keys [ssh dir bind]} (when-not local (server-config))]
     (when build (p/shell "bb" "release"))
     (ensure-certs! host false)
     (stage!)
@@ -222,7 +259,7 @@
         (apply p/shell "ssh" (concat ctl [ssh "mkdir" "-p" dir]))
         (p/shell "rsync" "-a" "--delete" "-e" (str/join " " (cons "ssh" ctl))
                  (str stage-dir "/") (str ssh ":" dir "/"))
-        (apply p/shell {:in (apply-script cfg (:bind cfg) port dir)} "ssh" (concat ctl [ssh "sh" "-s"]))
+        (apply p/shell {:in (apply-script cfg bind port dir)} "ssh" (concat ctl [ssh "sh" "-s"]))
         (verify! host port (or (lookup host)
-                               (throw (ex-info (str "Deployed, but " host " doesn't resolve here. "
-                                                    "Run `its name task` in the LAN DNS repo.") {}))))))))
+                               (throw (ex-info (str "Deployed, but " host " doesn't resolve here: "
+                                                    "publish the name on the LAN (mDNS) first.") {}))))))))

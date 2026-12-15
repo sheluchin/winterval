@@ -8,3 +8,6 @@ deploy/certs/
 .clj-kondo/.cache/
 public/index.html
 public/style.css
+deploy/.env
+CLAUDE.local.md
+.claude/

@@ -1,15 +1,10 @@
-;; Where `bb deploy` puts the app: an nginx container on the home server,
-;; serving HTTPS at https://<:host>:<:port> with a certificate from the local
-;; CA that `bb certs` makes (deploy/certs/, git-ignored: private keys).
-;; The .local name is published by the LAN DNS repo (its hosts file,
-;; `its name task`).
+;; Where `bb deploy` puts the app: an nginx container serving HTTPS at
+;; https://<:host>:<:port> with a certificate from the local CA that
+;; `bb certs` makes (deploy/certs/, git-ignored: private keys).
+;; Which server, and where on it, stays out of git: deploy/.env, served by
+;; 1Password (see site/server-env).
 {:host      "gym.local"
  :port      443
- ;; The server's own nginx holds 127.0.0.1:443, so publish on the LAN address
- ;; only: the one gym.local points to in the LAN DNS repo's its hosts file
- :bind      "192.0.2.1"
- :ssh       "server"                       ; ~/.ssh/config host
- :dir       "/srv/winterval" ; on the server: site/, nginx.conf, certs/
  :container "winterval"
  :image     "nginx:1.27.3-alpine"
  ;; `bb deploy --local` runs the same container here, for checking a build
