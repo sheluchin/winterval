@@ -6,6 +6,6 @@
 {:host      "gym.local"
  :port      443
  :container "winterval"
- :image     "nginx:1.27.3-alpine"
+ :image     "nginx:1.30.9-alpine"
  ;; `bb deploy --local` runs the same container here, for checking a build
  :local     {:port 8443 :dir "target/site-local"}}
