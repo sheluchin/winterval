@@ -145,12 +145,13 @@
     (js/setTimeout #(run-actions! [[:backup/failed]]) 0)))
 
 (defn- read-backup-file!
-  "The chosen file's text, through the same restore as pasting it."
+  "The chosen file's text into the restore box, as if pasted: Restore
+  applies it."
   [^js input]
   (when-let [^js f (some-> input .-files (aget 0))]
     (-> (.text f)
-        (.then #(run-actions! [[:import %]]))
-        (.catch #(run-actions! [[:import ""]])))
+        (.then #(run-actions! [[:import/draft %]]))
+        (.catch #(run-actions! [[:import/draft ""] [:import]])))
     ;; choosing the same file again still fires a change
     (set! (.-value input) "")))
 
@@ -640,9 +641,17 @@
           (dissoc :welcome)
           (toast (str "Your plan is ready. Change it any time in " (voc/path :weeks :change-plan) "."))))
 
-    :import (let [x (try (upgrade (reader/read-string (first args))) (catch :default _ nil))]
+    ;; the restore box: nothing changes until Restore (:import)
+    :import/draft (-> state
+                      (assoc :import/draft (first args))
+                      (update :errors dissoc :import))
+    :import (let [x (try (upgrade (reader/read-string (:import/draft state ""))) (catch :default _ nil))]
               (if (valid? x)
-                (-> state (assoc :athlete x) (update :errors dissoc :import) (toast "Backup restored."))
+                (-> state
+                    (assoc :athlete x)
+                    (dissoc :import/draft)
+                    (update :errors dissoc :import)
+                    (toast "Backup restored."))
                 (assoc-in state [:errors :import]
                           (str "That isn't a winterval backup. Copy the whole text from " (voc/path :settings :backup)
                                " on the old phone, starting with {."))))
@@ -873,10 +882,36 @@
           (.then #(swap! !state assoc :storage/persisted (boolean %)))
           (.catch (fn [_]))))))
 
+(def timer-key
+  "The running timer, kept apart from the athlete so it never enters a
+  backup or an undo step: there while a timer runs, gone once it stops."
+  "winterval/timer")
+
+(defn- save-timer! [timer]
+  (try (if timer
+         (.setItem js/localStorage timer-key (pr-str (dissoc timer :phase)))
+         (.removeItem js/localStorage timer-key))
+       (catch :default _ nil)))
+
+(defn- resume-timer
+  "`state` with the timer saved before the app closed, while it still runs
+  (timer/resume) and its lift is still on today's list."
+  [state]
+  (let [raw (try (.getItem js/localStorage timer-key) (catch :default _ nil))
+        t   (try (some-> raw reader/read-string) (catch :default _ nil))
+        t   (when (ms/validate ::ms/timer t) (t/resume t (js/Date.now)))]
+    (if (and t (:track (slot state (:track t))))
+      (assoc state :timer t)
+      state)))
+
 (defn init []
   (r/set-dispatch! dispatch!)
+  (swap! !state resume-timer)
+  (when (:timer @!state) (wake-lock! true))
   (add-watch !state ::render
              (fn [_ _ old new]
+               (when (not= (dissoc (:timer old) :phase) (dissoc (:timer new) :phase))
+                 (save-timer! (:timer new)))
                (if (not= (:athlete old) (:athlete new))
                  (if-let [err (save! (:athlete new))]
                    (swap! !state assoc :toast {:text err :until (+ (js/Date.now) 20000)})

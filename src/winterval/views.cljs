@@ -1508,10 +1508,14 @@
       (ui/label {} "Restore: choose a backup file"
                 (ui/input {:type "file" :accept "application/json,.json,text/plain,.txt,.edn"
                            :on {:change [[:import-file :event/target]]}}))
-      (ui/label {} "or paste a backup, then tap outside the box"
-                (ui/textarea (merge {:rows 3 :on {:change [[:import :event/target.value]]}}
+      (ui/label {} "or paste a backup"
+                (ui/textarea (merge {:rows 3 :value (:import/draft state "")
+                                     :on {:input [[:import/draft :event/target.value]]}}
                                     (error-attrs state :import))))
-      (field-error state :import)])
+      (field-error state :import)
+      (ui/button {:size :lg :disabled (str/blank? (:import/draft state))
+                  :on {:click [[:import]]}}
+                 "Restore")])
    (when-let [raw (:unreadable state)]
      (folded (voc/place-name :unreadable)
        [:div (sx :content-gap)

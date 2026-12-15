@@ -76,3 +76,17 @@
       (sut/cue {:phase :work :set 0 :left 30} {:phase :work :set 0 :left 30}) => nil
       "nothing sounds outside the last 5 seconds"
       (sut/cue {:phase :work :set 0 :left 30} {:phase :work :set 0 :left 29}) => nil)))
+
+(specification {:covers {`winterval.timer/resume "868347,ea9593"}} "resume"
+  (let [t (sut/start :x emom 0)]
+    (assertions
+      "comes back mid-timer with the phase it is in now, so no sound replays"
+      (:phase (sut/resume t (s->ms 70))) => (sut/phase t (s->ms 70))
+      "keeps the saved timer otherwise"
+      (dissoc (sut/resume t (s->ms 70)) :phase) => t
+      "is gone once the timer has finished"
+      (sut/resume t (s->ms 200)) => nil
+      "is gone after an hour without a change, even mid-set"
+      (sut/resume (sut/start :x fixed 0) (+ (s->ms 5) sut/resume-max-ms 1)) => nil
+      "a set with no clock still comes back within the hour"
+      (:phase (:phase (sut/resume (sut/start :x fixed 0) (s->ms 600)))) => :work)))

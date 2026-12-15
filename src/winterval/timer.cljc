@@ -65,3 +65,19 @@
                (not= (:set prev) (:set cur)))) :go
       counting?                                (if (= phase :lead-in) :lead-tick :end-tick)
       :else                                    nil)))
+
+(def resume-max-ms
+  "How long since its last change a saved timer still comes back after the
+  app restarts: longer than any rest, shorter than a forgotten one."
+  (* 60 60 1000))
+
+(>defn resume
+  "A timer saved before the app closed, as it stands at `now`, with its
+  phase set so no sound replays; nil when it has finished or its last
+  change was over `resume-max-ms` ago."
+  [timer now]
+  [::ms/timer int? => [:maybe ::ms/timer]]
+  (let [ph (phase timer now)]
+    (when-not (or (= :finished (:phase ph))
+                  (> (- now (:start timer)) resume-max-ms))
+      (assoc timer :phase ph))))

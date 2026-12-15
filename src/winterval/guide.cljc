@@ -56,6 +56,7 @@
             "Start timer counts you in, then beeps when it's time to lift. Some lifts go every minute: start a set on each beep."
             "Other lifts rest between sets: tap the Finished button when you put the bell down, and your rest counts down to the next one."
             "Quick ticks warn you just before each beep, so you don't have to watch the screen. You can turn sound and vibration off in Settings."
+            "If the phone closes the app mid-timer, open it again: the timer carries on where it was."
             (str "Tap " (outcome-term :done) " when the lift is finished. Did fewer sets than planned? It's marked " (outcome-term :partial)
                  " and the same work comes back next time. That's normal, not a failure.")
             "Want a different variation or bell today? Tap the lift's name or the bell. It only changes today, unless you choose to keep it in the plan."
@@ -83,7 +84,7 @@
                  (str/join ", " (map second v/themes)) ".")
             (str "Your data lives only on this phone. Tap " (:button v/backup-nudge)
                  " now and then to save a copy to Drive, email or another app.")
-            "To restore, pick a backup file or paste its text. This replaces what's on the phone, and ↶ can take it back."
+            "To restore, pick a backup file or paste its text, then tap Restore. This replaces what's on the phone, and ↶ can take it back."
             "Reset everything starts over from the welcome steps. Changed your mind? ↶ Undo reset on that screen brings your data back, until you close the app."]}
    {:id    :undo
     :title "Undo"

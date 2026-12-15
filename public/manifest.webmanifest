@@ -2,6 +2,7 @@
   "name": "winterval",
   "short_name": "winterval",
   "description": "Kettlebell program tracker: swings and clean & press on heavy and light days, with a set timer.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
