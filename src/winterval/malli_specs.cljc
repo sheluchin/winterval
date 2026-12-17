@@ -291,6 +291,17 @@
                   [:live {:optional true} :boolean]]
    ::cells       [:tuple ::cell ::cell ::cell ::cell]
 
+   ;; --- Stats chart window ----------------------------------------------------
+   ;; how much time the chart shows (winterval.vocab/chart-ranges)
+   ::chart-range  [:enum :3m :6m :1y :2y :all]
+   ;; what the chart shows: its rows (weeks, or months summed when :monthly?),
+   ;; and the :work/offset (weeks) ‹ and › move to; nil when that way is the edge
+   ::chart-window [:map
+                   [:rows [:vector ::work-week]]
+                   [:monthly? :boolean]
+                   [:prev [:maybe int?]]
+                   [:next [:maybe int?]]]
+
    ;; --- UI ----------------------------------------------------------------
    ::classes   [:vector :string]
    ::attrs     [:map [:class {:optional true} ::classes]]

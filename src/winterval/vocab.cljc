@@ -80,6 +80,10 @@
   "[key label] for what the Stats chart measures per week."
   [[:kg "Weight"] [:min "Minutes"] [:reps "Reps"]])
 
+(def chart-ranges
+  "[key label] for how much time the Stats chart shows; the first is the default."
+  [[:3m "3M"] [:6m "6M"] [:1y "1Y"] [:2y "2Y"] [:all "All"]])
+
 (def screens
   "Every screen ?tab= can open: the tabs plus the guide."
   (conj (set (map first tabs)) :guide))

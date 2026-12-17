@@ -5,8 +5,9 @@
 
   Chart rules followed: one axis; columns <= 24px with a 4px rounded cap and
   a square baseline; 2px surface gap between stacked segments; hairline
-  recessive grid; Done = the accent hue, Planned = de-emphasis gray; a value
-  label only on the selected week; every value also in the Plan list."
+  recessive grid; Done = the accent hue, Planned = de-emphasis gray,
+  Forecast = that gray faint with a dashed outline (a guess, not a plan); a
+  value label only on the selected week; every value also in the Plan list."
   (:require [clojure.string :as str]
             [com.fulcrologic.guardrails.malli.core :refer [>defn >defn- =>]]
             [winterval.engine :as e]
@@ -84,6 +85,8 @@
 (def ink
   {:done    "var(--viz-done)"
    :planned "var(--viz-planned)"
+   ;; Forecast: the planned gray, faint and outlined, so it reads as a guess
+   :forecast "var(--viz-planned)"
    :grid    "var(--viz-grid)"
    :label   "var(--viz-label)"
    :strong  "var(--viz-strong)"})
@@ -157,34 +160,135 @@
                        (str (if (== t (Math/floor t)) (long t) t) "t"))
         :else        (str (Math/round (/ kg 1000.0)) "t")))
 
+;; --- How much time the chart shows ----------------------------------------------
+;; A range is a window of weeks; ‹ › page it by half its span. Spans over
+;; half a year sum weeks into months, so bars stay wide enough to read.
+
+(def range-weeks
+  "Weeks each range shows (winterval.vocab/chart-ranges); :all has no span."
+  {:3m 13 :6m 26 :1y 52 :2y 104})
+
+(def monthly-over
+  "More weeks than this on the chart and it shows months instead."
+  26)
+
+(>defn- ym
+  "\"2026-11\" for a date in November 2026."
+  [date]
+  [::ms/date => :string]
+  (subs date 0 7))
+
+(>defn by-month
+  "Weeks summed per calendar month of their Monday, oldest first. A month's
+  :start is its first week's; :done, :planned, :asked and :forecast are the
+  weeks' sums (:asked and :forecast only when some week has them), :effort
+  the mean of the weeks' ratings, to one decimal."
+  [weeks]
+  [[:vector ::ms/work-week] => [:vector ::ms/work-week]]
+  (into []
+        (map (fn [wks]
+               (let [sum  (fn [k] (reduce + (keep k wks)))
+                     effs (keep :effort wks)]
+                 (cond-> {:start (:start (first wks)) :done (sum :done) :planned (sum :planned)}
+                   (some :asked wks)    (assoc :asked (sum :asked))
+                   (some :forecast wks) (assoc :forecast (sum :forecast))
+                   (seq effs)           (assoc :effort (/ (Math/round (* 10.0 (/ (reduce + effs) (count effs)))) 10.0))))))
+        (partition-by (comp ym :start) (sort-by :start weeks))))
+
+(>defn window
+  "What the chart shows of `weeks` for range `rng`, paged `offset` weeks
+  from where it opens: a span with today's week about a quarter in, so
+  most of it is ahead. It never starts before the first week or runs past
+  the last; data shorter than the span shows whole. Spans over
+  `monthly-over` weeks show whole months, summed (`by-month`). :prev and
+  :next are the offsets ‹ and › go to, half a span back or on, nil at
+  either end. :all shows every week, months when there are many, no paging."
+  [weeks today rng offset]
+  [[:vector ::ms/work-week] ::ms/date ::ms/chart-range int? => ::ms/chart-window]
+  (let [weeks (vec (sort-by :start weeks))
+        span  (range-weeks rng)]
+    (if (or (nil? span) (empty? weeks))
+      (let [monthly? (> (count weeks) monthly-over)]
+        {:rows (if monthly? (by-month weeks) weeks) :monthly? monthly? :prev nil :next nil})
+      (let [day      e/date->day
+            home     (- (e/week-start (day today)) (* 7 (quot span 4)))
+            lo       (day (:start (first weeks)))
+            hi       (max lo (- (day (:start (peek weeks))) (* 7 (dec span))))
+            clamp    #(max lo (min hi %))
+            start    (clamp (+ home (* 7 offset)))
+            end      (+ start (* 7 (dec span)))
+            half     (* 7 (quot span 2))
+            off-of   #(quot (- (clamp %) home) 7)
+            monthly? (> span monthly-over)
+            ;; months whole: a month cut at an edge would read as a short bar
+            in?      (if monthly?
+                       (let [a (ym (e/day->date start)) b (ym (e/day->date end))]
+                         #(let [m (ym (:start %))] (and (<= (compare a m) 0) (<= (compare m b) 0))))
+                       #(<= start (day (:start %)) end))
+            rows     (filterv in? weeks)]
+        {:rows     (if monthly? (by-month rows) rows)
+         :monthly? monthly?
+         :prev     (when (> start lo) (off-of (- start half)))
+         :next     (when (< start hi) (off-of (+ start half)))}))))
+
+(>defn- days-in-month [ym*]
+  [:string => pos-int?]
+  (- (e/date->day (str (next-month ym*) "-01")) (e/date->day (str ym* "-01"))))
+
+(>defn month-label
+  "Axis label under a month's bar, `band` units wide: each month's initial
+  when bars are wide, with January as its year (’27); else only every 3rd,
+  6th or 12th month that fits 30 units apart, January as \"2027\", nil for
+  the rest."
+  [date band]
+  [::ms/date number? => [:maybe :string]]
+  (let [[y m] (date-parts date)
+        mon   (month-names (dec m))]
+    (if (>= band 18)
+      (if (= m 1) (str "’" (subs (str y) 2)) (subs mon 0 1))
+      (let [step (cond (>= (* 3 band) 30) 3 (>= (* 6 band) 30) 6 :else 12)]
+        (when (zero? (mod (dec m) step))
+          (if (= m 1) (str y) (subs mon 0 3)))))))
+
 (>defn work-chart
-  "Weekly work (kg moved) over every plan: a stacked Done/Planned column per
-  week, a step line at what the plan asked (when weeks carry :asked),
-  month initials under the first week of each month, a dashed rule
-  where a new plan took over, and today's week marked. One chart for
-  every weekly measure: `opts` gives the axis's number format (:fmt), the
-  image's description (:aria), and optionally :select, a function from a
-  week's start to the actions a tap on its band runs (nil: not tappable).
+  "Work (kg moved) over every plan, a column per week, or per month when
+  `opts` has :monthly? (rows from `by-month`): stacked Done/Planned, then
+  a Forecast column (outlined, faint gray) where rows carry :forecast,
+  a step line at what the plan asked (when rows carry :asked), month
+  names under the axis, a dashed rule where a new plan took over, and
+  today marked; both rules sit on their day within the week or month.
+  One chart for every measure: `opts` gives the axis's number format
+  (:fmt), the image's description (:aria), and optionally :select, a
+  function from a row's start to the actions a tap on its band runs (nil:
+  not tappable). The selected week's row, its week or month, is banded.
   No hover, so a pointer passing over doesn't jump around."
-  [weeks changes today selected {:keys [fmt aria select]}]
+  [weeks changes today selected {:keys [fmt aria select monthly?]}]
   [[:vector ::ms/work-week] [:vector ::ms/plan-switch] ::ms/date [:maybe ::ms/date]
-   [:map [:fmt fn?] [:aria :string] [:select {:optional true} fn?]] => vector?]
+   [:map [:fmt fn?] [:aria :string] [:select {:optional true} fn?] [:monthly? {:optional true} :boolean]]
+   => vector?]
   (let [;; a row of mean effort ratings under the bars, when any week has one
         eff?   (boolean (some :effort weeks))
         {:keys [w h left right top bottom]}
         (cond-> work-geom eff? (-> (update :h + 32) (update :bottom + 32)))
         n      (max 1 (count weeks))
-        top-v  (nice-max (reduce max 0 (map #(max (+ (:done %) (:planned %)) (:asked % 0)) weeks)))
+        top-v  (nice-max (reduce max 0 (map #(max (+ (:done %) (:planned %) (:forecast % 0)) (:asked % 0)) weeks)))
         y      (fn [v] (- h bottom (* (- h top bottom) (/ v top-v))))
         band   (/ (- w left right) n)
         bar-w  (min 24 (max 2 (* band 0.7)))
         base   (- h bottom)
-        ;; position in weeks from the first, including the day within its week
-        idx    (fn [date] (let [d (e/date->day date)
-                                s (e/day->date (e/week-start d))]
-                            (some->> (keep-indexed (fn [i wk] (when (= s (:start wk)) i)) weeks)
-                                     first
-                                     (+ (/ (- d (e/week-start d)) 7)))))
+        ;; the row holding a date: its week, or its month
+        key-of (fn [date] (if monthly? (ym date) (e/day->date (e/week-start (e/date->day date)))))
+        row?   (fn [start date] (and date (= (key-of start) (key-of date))))
+        ;; position in rows from the first, `half` a day on into the date's
+        ;; day within its week or month
+        idx    (fn [date half]
+                 (let [d (e/date->day date)
+                       [into-row len] (if monthly?
+                                        [(dec (nth (date-parts date) 2)) (days-in-month (ym date))]
+                                        [(- d (e/week-start d)) 7])]
+                   (some->> (keep-indexed (fn [i wk] (when (row? (:start wk) date) i)) weeks)
+                            first
+                            (+ (/ (+ into-row half) len)))))
         x-of   (fn [i] (+ left (* band i)))
         rule   (fn [k i stroke dash label row]
                  (let [x (x-of i) end? (> x (* 0.7 w))]
@@ -203,7 +307,7 @@
       (when eff?
         (let [ey  (fn [v] (- (+ base 30) (* 16 (/ (- v 1) 9))))
               ex  (fn [i] (+ (x-of i) (/ band 2)))
-              pts (keep-indexed (fn [i wk] (when-let [ef (:effort wk)] [i ef (= (:start wk) selected)])) weeks)]
+              pts (keep-indexed (fn [i wk] (when-let [ef (:effort wk)] [i ef (row? (:start wk) selected)])) weeks)]
           (concat
            [[:text {:replicant/key "effort" :x (- left 3) :y (+ base 24) :text-anchor "end"
                     :font-size 9 :fill (ink :label)} "Effort"]]
@@ -222,7 +326,7 @@
       ;; the picked week: a soft band behind everything, down through the
       ;; effort strip, rather than an outline over the bars
       (keep-indexed (fn [i {:keys [start]}]
-                      (when (= start selected)
+                      (when (row? start selected)
                         [:rect {:replicant/key "sel" :x (x-of i) :y (- top 2) :width band
                                 :height (- h top 16) :rx 4 :fill (ink :grid) :fill-opacity 0.7}]))
                     weeks)
@@ -231,21 +335,32 @@
          [:line {:x1 left :x2 (- w right) :y1 yv :y2 yv :stroke (ink :grid) :stroke-width 1}]
          [:text {:x (- left 5) :y (+ yv 4) :text-anchor "end" :font-size 11
                  :fill (ink :label) :class ["tabular-nums"]} (fmt (long v))]])
-      (for [[i {:keys [start done planned]}] (map-indexed vector weeks)
-            :let [x    (+ (x-of i) (/ (- band bar-w) 2))
+      (for [[i {:keys [start done planned forecast]}] (map-indexed vector weeks)
+            :let [forecast (or forecast 0)
+                  x    (+ (x-of i) (/ (- band bar-w) 2))
                   yd   (y done)
                   yp   (y (+ done planned))
+                  yf   (y (+ done planned forecast))
                   gap* (if (and (pos? done) (pos? planned)) (:gap geom) 0)
+                  gapf (if (and (pos? (+ done planned)) (pos? forecast)) (:gap geom) 0)
                   [_ m d] (date-parts start)
-                  first-of-month? (or (zero? i) (<= d 7))]]
+                  label (if monthly?
+                          (month-label start band)
+                          (when (or (zero? i) (<= d 7)) (subs (month-names (dec m)) 0 3)))]]
         [:g {:replicant/key start}
          (when (pos? done)
-           [:path {:d (column-path x bar-w yd base (zero? planned)) :fill (ink :done)}])
+           [:path {:d (column-path x bar-w yd base (zero? (+ planned forecast))) :fill (ink :done)}])
          (when (pos? planned)
-           [:path {:d (column-path x bar-w yp (- yd gap*) true) :fill (ink :planned)}])
-         (when first-of-month?
-           [:text {:x (x-of i) :y (- h 5) :font-size 11 :fill (ink :label)}
-            (subs (month-names (dec m)) 0 3)])
+           [:path {:d (column-path x bar-w yp (- yd gap*) (zero? forecast)) :fill (ink :planned)}])
+         ;; hypothetical: the planned gray, faint, with a dashed outline
+         (when (pos? forecast)
+           [:path {:d (column-path (+ x 0.5) (- bar-w 1) (+ yf 0.5) (- yp gapf) true)
+                   :fill (ink :forecast) :fill-opacity 0.3 :stroke (ink :forecast) :stroke-width 1
+                   :stroke-dasharray "2 1.5"}])
+         (when label
+           [:text (cond-> {:x (x-of i) :y (- h 5) :font-size 11 :fill (ink :label)}
+                    (and monthly? (>= band 18)) (assoc :x (+ (x-of i) (/ band 2)) :text-anchor "middle"))
+            label])
          (let [acts (when select (select start))]
            [:rect (cond-> {:x (x-of i) :y 0 :width band :height h :fill "transparent"}
                     acts (assoc :class ["cursor-pointer"] :on {:click acts}))])])
@@ -258,7 +373,7 @@
                                                    (str (if (zero? i) "M" "L") (x-of i) "," ya
                                                         " L" (x-of (inc i)) "," ya)))
                                                weeks))}]])
-      (for [{:keys [date]} changes :let [i (idx date)] :when i]
+      (for [{:keys [date]} changes :let [i (idx date 0)] :when i]
         (rule (str "c" date) i (ink :strong) "4 3" "New plan" 2))
-      (when-let [i (idx today)]
-        [(rule "today" (+ i (/ 1 14)) "var(--viz-today)" nil "Today" 1)])))))
+      (when-let [i (idx today (/ 1 2))]
+        [(rule "today" i "var(--viz-today)" nil "Today" 1)])))))
