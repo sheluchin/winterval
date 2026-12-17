@@ -760,6 +760,45 @@
         (for [{:keys [cycle log ended reason]} (rseq (vec (:athlete/history athlete)))]
           (plan-row exercises cycle log (or ended (:log/date (peek log))) reason false today))))
 
+;; --- Forecast: plans after this one ------------------------------------------
+
+(def bell-sizes
+  "Kettlebell sizes sold in kg: 2 kg apart to 28, then 4 kg apart."
+  [4 6 8 10 12 14 16 18 20 22 24 26 28 32 36 40 44 48])
+
+(>defn step-up
+  "The setup one bell size up: each lift's bells take the next size sold,
+  whatever bells are owned. The heavy bell stops at the heaviest size and
+  the light one stays below it, so a lift at the top repeats it."
+  [setup]
+  [::ms/setup => ::ms/setup]
+  (let [up    (fn [kg] (or (first (filter #(> % kg) bell-sizes)) kg))
+        below (fn [kg] (last (filter #(< % kg) bell-sizes)))
+        lift  (fn [{:lift/keys [light-kg heavy-kg] :as l}]
+                (let [heavy (max heavy-kg (up heavy-kg))
+                      light (if-let [b (below heavy)] (max light-kg (min (up light-kg) b)) light-kg)]
+                  (assoc l :lift/light-kg light :lift/heavy-kg heavy)))]
+    (update setup :setup/groups (fn [gs] (mapv #(update % :setup/lifts (partial mapv lift)) gs)))))
+
+(>defn chained-schedules
+  "Plans assumed to follow `cycle`, each with the same lifts one bell size
+  up (step-up) and its default programming (build-cycle), every session
+  Done on its training days: the first from `from` on, each next one from
+  the day after the one before finishes, while each one's first session
+  is on or before `until`. At most 100 plans."
+  [exercises cycle from until]
+  [::ms/exercises ::ms/cycle ::ms/date ::ms/date => [:vector ::ms/schedule]]
+  (let [end (date->day until)]
+    (loop [setup (cycle-setup cycle), from from, acc [], guard 0]
+      (if (or (> (date->day from) end) (>= guard 100))
+        acc
+        (let [setup (step-up setup)
+              sched (schedule (build-cycle exercises setup) exercises [] from)]
+          (if (or (empty? sched) (> (date->day (:date (first sched))) end))
+            acc
+            (recur setup (day->date (inc (date->day (:date (peek sched)))))
+                   (conj acc sched) (inc guard))))))))
+
 ;; --- Work over time, across plans --------------------------------------------
 
 (>defn week-start
@@ -829,10 +868,12 @@
   between are kept, so gaps show. :asked is what the plan asked for that
   week: every session as prescribed, on the day it was due, so a missed
   session's work stays under the line of the week it was planned for, and
-  the week it moved to stands above its line. `f` takes a prescription
-  and sets."
-  [f exercises athlete today]
-  [fn? ::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
+  the week it moved to stands above its line. The weeks run on through
+  the one holding `until`: :forecast sums `f` over the plans assumed to
+  follow the current one (chained-schedules), from the day after its
+  projected finish. `f` takes a prescription and sets."
+  [f exercises athlete today until]
+  [fn? ::ms/exercises ::ms/athlete ::ms/date ::ms/date => [:vector ::ms/work-week]]
   (let [add     (fn [m date v] (update m (week-start (date->day date)) (fnil + 0) v))
         logs    (concat (mapcat :log (:athlete/history athlete)) (:athlete/log athlete))
         done    (reduce (fn [m e] (add m (:log/date e) (f (actual-rx e) (sets-done e)))) {} logs)
@@ -854,6 +895,14 @@
                                     (if outcome m (add m date (f rx (:rx/sets rx)))))
                                   m slots))
                         {} sched)
+        horizon (week-start (date->day until))
+        after   (max (date->day today) (inc (date->day (or (:date (peek sched)) today))))
+        ahead   (reduce (fn [m {:keys [date slots]}]
+                          (if (<= (week-start (date->day date)) horizon)
+                            (reduce (fn [m {:keys [rx]}] (add m date (f rx (:rx/sets rx)))) m slots)
+                            m))
+                        {} (apply concat (chained-schedules exercises (:athlete/cycle athlete)
+                                                            (day->date after) until)))
         ;; effort ratings of the lifts this measure counts (`f` > 0), so
         ;; Reps of one lift averages only that lift's ratings
         rated   (reduce (fn [m e]
@@ -861,13 +910,14 @@
                             (update m (week-start (date->day (:log/date e))) (fnil conj []) (:log/effort e))
                             m))
                         {} logs)
-        ks      (concat (keys done) (keys planned) (keys asked))]
+        ks      (concat (keys done) (keys planned) (keys asked) (keys ahead))]
     (if (empty? ks)
       []
-      (vec (for [d (range (apply min ks) (inc (apply max ks)) 7)]
+      (vec (for [d (range (apply min ks) (inc (max horizon (apply max ks))) 7)]
              (cond-> {:start   (day->date d) :done (Math/round (double (done d 0)))
                       :planned (Math/round (double (planned d 0)))
                       :asked   (Math/round (double (asked d 0)))}
+               (ahead d) (assoc :forecast (Math/round (double (ahead d))))
                (rated d) (assoc :effort (let [es (rated d)]
                                           (/ (Math/round (* 10.0 (/ (reduce + es) (count es)))) 10.0)))))))))
 
@@ -880,10 +930,11 @@
     (when (seq es) (/ (Math/round (* 10.0 (/ (reduce + es) (count es)))) 10.0))))
 
 (>defn work-weeks
-  "Work (kg moved) per calendar week over every plan, done and planned."
-  [exercises athlete today]
-  [::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
-  (weekly (partial rx-work exercises) exercises athlete today))
+  "Work (kg moved) per calendar week over every plan, done and planned,
+  then forecast through the week of `until` (see weekly)."
+  [exercises athlete today until]
+  [::ms/exercises ::ms/athlete ::ms/date ::ms/date => [:vector ::ms/work-week]]
+  (weekly (partial rx-work exercises) exercises athlete today until))
 
 (>defn plan-weeks
   "kg per week of the current plan, by plan week as Train counts them:
@@ -904,23 +955,24 @@
 
 (>defn rep-weeks
   "Reps per calendar week of one main exercise (`family`), whichever of its
-  variations was done, over every plan: done and planned. One-arm lifts
+  variations was done, over every plan: done, planned and forecast
+  through the week of `until`. One-arm lifts
   count both sides."
-  [exercises athlete today family]
-  [::ms/exercises ::ms/athlete ::ms/date :keyword => [:vector ::ms/work-week]]
+  [exercises athlete today family until]
+  [::ms/exercises ::ms/athlete ::ms/date :keyword ::ms/date => [:vector ::ms/work-week]]
   (weekly (fn [rx sets]
             (let [{f :exercise/family s :exercise/sided} (exercises (:rx/exercise rx))]
               (if (and (= family f) (pos? sets))
                 (total-reps s (assoc (rx-shape rx) :sets sets))
                 0)))
-          exercises athlete today))
+          exercises athlete today until))
 
 (>defn minute-weeks
   "About how many minutes of lifting per calendar week, over every plan,
-  done and planned: the same weeks as work-weeks."
-  [exercises athlete today]
-  [::ms/exercises ::ms/athlete ::ms/date => [:vector ::ms/work-week]]
-  (weekly (partial rx-minutes exercises) exercises athlete today))
+  done, planned and forecast: the same weeks as work-weeks."
+  [exercises athlete today until]
+  [::ms/exercises ::ms/athlete ::ms/date ::ms/date => [:vector ::ms/work-week]]
+  (weekly (partial rx-minutes exercises) exercises athlete today until))
 
 (>defn plan-vs-done
   "For each lift of the plan, in the order of its week: the sessions logged,
@@ -953,10 +1005,6 @@
                          (setup-lifts (:setup nxt)))}))))
 
 ;; --- Bells you own -------------------------------------------------------------
-
-(def bell-sizes
-  "Kettlebell sizes sold in kg: 2 kg apart to 28, then 4 kg apart."
-  [4 6 8 10 12 14 16 18 20 22 24 26 28 32 36 40 44 48])
 
 (>defn starter-setup
   "A first plan from the welcome steps: one training day on two weekdays

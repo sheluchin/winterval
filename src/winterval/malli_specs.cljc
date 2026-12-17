@@ -244,6 +244,7 @@
    ;; :asked, what the plan asked for (logged as prescribed + planned): the chart's plan line
    ::work-week  [:map [:start ::date] [:done nat-int?] [:planned nat-int?]
                  [:asked {:optional true} nat-int?]
+                 [:forecast {:optional true} nat-int?]
                  ;; mean effort (1-10) of the week's rated lifts, when any are
                  [:effort {:optional true} number?]]
    ;; a week of the current plan as Train counts them (Week 1, 2, ...): kg

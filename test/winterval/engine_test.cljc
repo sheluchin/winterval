@@ -1005,9 +1005,9 @@
     (map #(sut/day->date (sut/week-start (sut/date->day %))) ["2026-11-16" "2026-11-19" "2026-11-22"])
     => ["2026-11-16" "2026-11-16" "2026-11-16"]))
 
-(specification {:covers {`winterval.engine/work-weeks "f05c24,440711"
-                         `winterval.engine/rx-work    "8dc074,7e84de"}} "work-weeks"
-  (let [wks (sut/work-weeks ex a2 "2026-11-23")]
+(specification {:covers {`winterval.engine/work-weeks "f6e58d,4f18f1"
+                         `winterval.engine/rx-work    "8dc074,38878f"}} "work-weeks"
+  (let [wks (sut/work-weeks ex a2 "2026-11-23" "2026-11-23")]
     (assertions
       "counts kg moved by the sets done: swing 24 kg × 20 + clean & press 16 kg × 36"
       (first wks) => {:start "2026-11-16" :done 1056 :planned 0 :asked 1056}
@@ -1016,35 +1016,52 @@
       "counts only the current plan's unlogged sessions as planned: Day B Tue 24, Day A Sat 28"
       (second wks) => {:start "2026-11-23" :done 900 :planned 2120 :asked 3020}
       "keeps empty weeks, so a break shows as a gap: the missed Day B and the next Day A plan into Tue 1 Dec's week"
-      (mapv (juxt :start :done :planned) (take 3 (sut/work-weeks ex a1 "2026-12-01")))
+      (mapv (juxt :start :done :planned) (take 3 (sut/work-weeks ex a1 "2026-12-01" "2026-12-01")))
       => [["2026-11-16" 1056 0] ["2026-11-23" 0 0] ["2026-11-30" 0 2416]]
       "keeps a missed session's ask in the week it was due: Day B, due Thu 19 Nov, is still under that week's line"
-      ((juxt :done :asked) (first (sut/work-weeks ex a1 "2026-12-01"))) => [1056 1984]
+      ((juxt :done :asked) (first (sut/work-weeks ex a1 "2026-12-01" "2026-12-01"))) => [1056 1984]
       "and a whole missed week's ask under its own line, while the work moves on to be done later"
-      ((juxt :done :planned :asked) (second (sut/work-weeks ex a1 "2026-12-01"))) => [0 0 3024]
+      ((juxt :done :planned :asked) (second (sut/work-weeks ex a1 "2026-12-01" "2026-12-01"))) => [0 0 3024]
       "counts a session due on its own weekday: Days A and B both on Mon 16 Nov leave the next Day A due Mon 23, not late"
       (let [l2 (-> [] (log-session {}) (log-session {}))
             l3 (into l2 (map #(assoc % :log/date "2026-11-23") (drop (count l2) (log-session l2 {}))))]
-        (mapv (juxt :done :asked) (take 2 (sut/work-weeks ex (assoc model/athlete :athlete/log l3) "2026-11-24"))))
+        (mapv (juxt :done :asked) (take 2 (sut/work-weeks ex (assoc model/athlete :athlete/log l3) "2026-11-24" "2026-11-24"))))
       => [[1984 1984] [1488 3024]]
       "asks what the plan prescribed, whatever was done: one set fewer leaves the plan's figure"
-      ((juxt :done :asked) (first (sut/work-weeks ex (update a1 :athlete/log sut/adjust-sets 0 :swing-heavy -1) "2026-11-16")))
+      ((juxt :done :asked) (first (sut/work-weeks ex (update a1 :athlete/log sut/adjust-sets 0 :swing-heavy -1) "2026-11-16" "2026-11-16")))
       => [816 1984]
       "counts the sets actually logged: one set fewer is less work"
-      (< (:done (first (sut/work-weeks ex (update a1 :athlete/log sut/adjust-sets 0 :swing-heavy -1) "2026-11-16")))
+      (< (:done (first (sut/work-weeks ex (update a1 :athlete/log sut/adjust-sets 0 :swing-heavy -1) "2026-11-16" "2026-11-16")))
          1056) => true
       "counts the bell actually used: swings with 20 kg instead of 24 is 20 × 20 kg less"
-      (:done (first (sut/work-weeks ex (update a1 :athlete/log sut/set-actual 0 :swing-heavy {:rx/kg 20}) "2026-11-16")))
+      (:done (first (sut/work-weeks ex (update a1 :athlete/log sut/set-actual 0 :swing-heavy {:rx/kg 20}) "2026-11-16" "2026-11-16")))
       => 976
       "a fresh athlete has only planned work"
-      (:done (first (sut/work-weeks ex model/athlete "2026-11-14"))) => 0
+      (:done (first (sut/work-weeks ex model/athlete "2026-11-14" "2026-11-14"))) => 0
       "has no effort for a week with no rated lifts"
       (contains? (first wks) :effort) => false
       "averages the week's effort ratings to one decimal"
       (:effort (first (sut/work-weeks ex (-> a1
                                              (update :athlete/log sut/set-effort 0 :swing-heavy 6)
                                              (update :athlete/log sut/set-effort 0 :cp-light 7))
-                                      "2026-11-16"))) => 6.5)))
+                                      "2026-11-16" "2026-11-16"))) => 6.5)
+    (let [fwks (sut/work-weeks ex model/athlete "2026-11-12" "2028-11-12")
+          [cur ahead] (split-with #(not (contains? % :forecast)) fwks)]
+      (assertions
+        "forecasts only past the current plan: its last week, Mon 4 Jan, has none"
+        (:start (last cur)) => "2027-01-04"
+        "forecasts the next plan from its first session, the Monday after"
+        (first ahead) => {:start "2027-01-11" :done 0 :planned 0 :asked 0 :forecast 2512}
+        "forecasts every week after it, done and planned nothing"
+        (every? #(and (:forecast %) (zero? (:done %)) (zero? (:planned %))) ahead) => true
+        "runs through the week holding the horizon"
+        (:start (last fwks)) => "2028-11-06"
+        "keeps the weeks contiguous"
+        (every? (fn [[a b]] (= 7 (- (sut/date->day (:start b)) (sut/date->day (:start a))))) (partition 2 1 fwks)) => true
+        "forecasts more work as the bells go up: the next plan's first week, against one a year on"
+        (< (:forecast (first ahead)) (:forecast (nth ahead 52))) => true
+        "leaves the weeks as they were with the horizon today"
+        (mapv :start (sut/work-weeks ex model/athlete "2026-11-12" "2026-11-12")) => (mapv :start cur)))))
 
 (specification {:covers {`winterval.engine/effort-avg "2b435a"}} "effort-avg"
   (let [l (:athlete/log a1)]
@@ -1073,8 +1090,8 @@
       "is empty for an empty schedule"
       (sut/plan-weeks ex []) => [])))
 
-(specification {:covers {`winterval.engine/rep-weeks "2899a2,f1ab26"}} "rep-weeks"
-  (let [wk1 (fn [a fam] (first (sut/rep-weeks ex a "2026-11-16" fam)))
+(specification {:covers {`winterval.engine/rep-weeks "37666d,1395e5"}} "rep-weeks"
+  (let [wk1 (fn [a fam] (first (sut/rep-weeks ex a "2026-11-16" fam "2026-11-16")))
         l0  (:athlete/log a1)]
     (assertions
       "counts the reps logged this week as done, the rest of the week's as planned"
@@ -1086,12 +1103,16 @@
       "counts another variation of the same exercise, done on the day"
       (:done (wk1 (assoc a1 :athlete/log (sut/set-actual l0 0 :swing-heavy {:rx/exercise :kb/double-swing})) :swing)) => 20
       "has the same weeks as work per week"
-      (mapv :start (sut/rep-weeks ex a2 "2026-11-23" :swing)) => (mapv :start (sut/work-weeks ex a2 "2026-11-23"))
+      (mapv :start (sut/rep-weeks ex a2 "2026-11-23" :swing "2026-11-23")) => (mapv :start (sut/work-weeks ex a2 "2026-11-23" "2026-11-23"))
       "averages only the asked exercise's effort: the clean & press rating is left out of swings"
-      (:effort (wk1 (assoc a1 :athlete/log (-> l0 (sut/set-effort 0 :swing-heavy 6) (sut/set-effort 0 :cp-light 9))) :swing)) => 6.0)))
+      (:effort (wk1 (assoc a1 :athlete/log (-> l0 (sut/set-effort 0 :swing-heavy 6) (sut/set-effort 0 :cp-light 9))) :swing)) => 6.0
+      "forecasts the asked exercise's reps only: the next plan's first week has 30 presses a side"
+      (:forecast (first (filter :forecast (sut/rep-weeks ex model/athlete "2026-11-12" :press "2027-06-01")))) => 60
+      "forecasts zero reps of an exercise the plans leave out"
+      (set (keep :forecast (sut/rep-weeks ex model/athlete "2026-11-12" :snatch "2027-06-01"))) => #{0})))
 
 (specification {:covers {`winterval.engine/rx-minutes "9b3600,6ab844" `winterval.engine/ladder-minutes "cb4b2b"
-                         `winterval.engine/minute-weeks "f0d1a9,2db37d" `winterval.engine/weekly "b67cda,cdfe0d"}} "minutes"
+                         `winterval.engine/minute-weeks "e1b3e5,193a42" `winterval.engine/weekly "6f425c,65f059"}} "minutes"
   (assertions
     "a set a minute on the minute"
     (sut/rx-minutes ex (rx 24 4 [10] model/emom) 4) => 4
@@ -1104,7 +1125,58 @@
     "no sets take no time"
     (sut/rx-minutes ex (rx 16 3 [3 2 1] model/rest-60) 0) => 0
     "per week, rounded: done from what was logged, planned from the rest"
-    (first (sut/minute-weeks ex a1 "2026-11-16")) => {:start "2026-11-16" :done 8 :planned 5 :asked 13}))
+    (first (sut/minute-weeks ex a1 "2026-11-16" "2026-11-16")) => {:start "2026-11-16" :done 8 :planned 5 :asked 13}
+    "forecasts minutes for the same weeks as work"
+    (mapv :start (filter :forecast (sut/minute-weeks ex model/athlete "2026-11-12" "2027-06-01")))
+    => (mapv :start (filter :forecast (sut/work-weeks ex model/athlete "2026-11-12" "2027-06-01")))))
+
+(defn lift-kg
+  "A setup's bells, lift by lift: [exercise light heavy]."
+  [setup]
+  (mapv (juxt :lift/exercise :lift/light-kg :lift/heavy-kg) (sut/setup-lifts setup)))
+
+(defn setup-of [& lifts]
+  {:setup/groups [{:setup/lifts (mapv (fn [[ex l h]] {:lift/exercise ex :lift/light-kg l :lift/heavy-kg h}) lifts)
+                   :setup/days  [:mon :thu]}]})
+
+(specification {:covers {`winterval.engine/step-up "741552,2bb329"}} "step-up"
+  (assertions
+    "moves each bell to the next size sold"
+    (lift-kg (sut/step-up (setup-of [:kb/swing 16 24] [:kb/clean-press 26 28])))
+    => [[:kb/swing 18 26] [:kb/clean-press 28 32]]
+    "goes 4 kg at a time past 28"
+    (lift-kg (sut/step-up (setup-of [:kb/swing 28 32]))) => [[:kb/swing 32 36]]
+    "stops the heavy bell at 48 and keeps the light one below it"
+    (lift-kg (sut/step-up (setup-of [:kb/swing 40 44]))) => [[:kb/swing 44 48]]
+    "repeats a lift already at the top"
+    (lift-kg (sut/step-up (setup-of [:kb/swing 44 48]))) => [[:kb/swing 44 48]]
+    "keeps the weekdays"
+    (get-in (sut/step-up (setup-of [:kb/swing 16 24])) [:setup/groups 0 :setup/days]) => [:mon :thu]))
+
+(specification {:covers {`winterval.engine/chained-schedules "fc53b9,10d585"}} "chained-schedules"
+  (let [chain  (sut/chained-schedules ex cyc "2027-01-05" "2028-12-01")
+        firsts (map first chain)
+        kg     (fn [sched id] (some #(when (= id (:track %)) (:rx/kg (:rx %))) (mapcat :slots sched)))]
+    (assertions
+      "starts the first plan on its first day's weekday from the given day on: Day 1A's Monday"
+      (:date (first firsts)) => "2027-01-11"
+      "starts each next plan after the one before finishes"
+      (every? (fn [[a b]] (< (sut/date->day (:date (peek a))) (sut/date->day (:date (first b)))))
+              (partition 2 1 chain))
+      => true
+      "projects every session, each plan from its first session"
+      [(every? :projected? (apply concat chain)) (set (map :session firsts))] => [true #{0}]
+      "goes one bell size up each plan: swings heavy 26, 28, 32, ..."
+      (mapv #(kg % :swing-heavy) (take 4 chain)) => [26 28 32 36]
+      "keeps repeating the top bell once there"
+      (set (map #(kg % :swing-heavy) (drop 7 chain))) => #{48}
+      "ends with the last plan to start by the horizon, which may run past it"
+      ((juxt #(<= (sut/date->day (:date (first (peek %)))) (sut/date->day "2028-12-01"))
+             #(> (sut/date->day (:date (peek (peek %)))) (sut/date->day "2028-12-01")))
+       chain)
+      => [true true]
+      "is empty when the horizon is before the start"
+      (sut/chained-schedules ex cyc "2027-01-05" "2027-01-01") => [])))
 
 (specification {:covers {`winterval.engine/plan-changes "814620,44c79c"}} "plan-changes"
   (assertions

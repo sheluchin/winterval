@@ -1266,9 +1266,9 @@
         fam      (or (some #{(:work/family state)} fams) (first fams))
         fam-name (get-in m/family-index [fam :family/name])
         weeks    (case metric
-                   :kg   (e/work-weeks m/exercises athlete today)
-                   :min  (e/minute-weeks m/exercises athlete today)
-                   :reps (e/rep-weeks m/exercises athlete today fam))
+                   :kg   (e/work-weeks m/exercises athlete today (e/day->date (+ 730 (e/date->day today))))
+                   :min  (e/minute-weeks m/exercises athlete today (e/day->date (+ 730 (e/date->day today))))
+                   :reps (e/rep-weeks m/exercises athlete today fam (e/day->date (+ 730 (e/date->day today)))))
         fmt      (case metric
                    :kg   fmt-kg
                    :min  #(str (.toLocaleString % "en-GB") " min")
@@ -1395,7 +1395,7 @@
         cur         (first plans)
         sched       (:sessions cur)
         changes     (e/plan-changes m/exercises (:athlete state) today)
-        starts      (mapv :start (e/work-weeks m/exercises (:athlete state) today))]
+        starts      (mapv :start (e/work-weeks m/exercises (:athlete state) today (e/day->date (+ 730 (e/date->day today)))))]
     (if (:plan/draft state)
       [:div (sx :stack)
        (plan-editor state)
