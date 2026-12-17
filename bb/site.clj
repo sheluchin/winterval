@@ -23,8 +23,8 @@
 (defn config [] (edn/read-string (slurp "deploy/site.edn")))
 
 (def env-file
-  "Where 1Password serves the server settings: an Environment with a local
-  .env file destination at this path. Git-ignored."
+  "A plain .env file of the server settings, for setups without 1Password.
+  Git-ignored."
   "deploy/.env")
 
 (def server-env
@@ -43,18 +43,46 @@
                      [k (str/replace v #"^([\"'])(.*)\1$" "$2")])))
         (str/split-lines s)))
 
+(defn- op-environment
+  "The 1Password Environment `env-name` as {variable value}, through the
+  1Password CLI (2.42+; the desktop app may ask to allow it). nil when
+  there is no `op`."
+  [env-name]
+  (when (fs/which "op")
+    (let [r (p/shell {:continue true :out :string :err :string}
+                     "op" "environment" "secret" "list" env-name "--reveal" "--format=dotenv")]
+      (if (zero? (:exit r))
+        (parse-env (:out r))
+        (throw (ex-info (str "1Password didn't give the Environment \"" env-name "\": "
+                             (str/trim (:err r))) {}))))))
+
+(defn- pick
+  "`server-env` from `sources`, maps of {variable value}, the first that
+  has a value winning."
+  [sources]
+  (into {} (keep (fn [[k [var]]] (when-let [v (some #(not-empty (get % var)) sources)] [k v])))
+        server-env))
+
+(defn- missing [cfg]
+  (for [[k [var req? what]] server-env :when (and req? (not (cfg k)))] (str var ": " what)))
+
 (defn server-config
-  "`server-env` from deploy/.env, where the shell's own variables win (so
-  `op run` or a plain export also works). Throws, saying what's missing,
-  unless the required ones are set."
+  "`server-env` from, first to last: the shell's variables, deploy/.env, and
+  the 1Password Environment named by site.edn's :op-environment, which is
+  only asked when the others leave a required one unset. Throws, saying
+  what's missing, unless the required ones are set."
   []
-  (let [file (when (fs/exists? env-file) (parse-env (slurp env-file)))
-        value #(not-empty (or (System/getenv %) (get file %)))
-        cfg   (into {} (keep (fn [[k [var]]] (when-let [v (value var)] [k v]))) server-env)
-        miss  (for [[k [var req? what]] server-env :when (and req? (not (cfg k)))] (str var ": " what))]
+  (let [local (cond-> [(into {} (System/getenv))]
+                (fs/exists? env-file) (conj (parse-env (slurp env-file))))
+        op    (:op-environment (config))
+        cfg   (pick local)
+        cfg   (if (and (seq (missing cfg)) op)
+                (pick (conj local (op-environment op)))
+                cfg)
+        miss  (missing cfg)]
     (when (seq miss)
-      (throw (ex-info (str "The server settings aren't set. Unlock 1Password so it serves " env-file
-                           " (or export them in the shell). Missing:\n  " (str/join "\n  " miss)) {})))
+      (throw (ex-info (str "The server settings aren't set. Put them in the 1Password Environment \""
+                           op "\", " env-file " or the shell. Missing:\n  " (str/join "\n  " miss)) {})))
     cfg))
 
 (defn- cert [f] (str cert-dir "/" f))

@@ -53,9 +53,11 @@ server, defined by `deploy/site.edn` and `deploy/nginx.conf` and run by
 files and rerun the task, never the server by hand.
 
 - Which server and where on it (SSH host, directory, bind address) stay out
-  of git: `bb deploy` reads them from `deploy/.env`, which a 1Password
-  Environment serves (local .env file destination). Names and meanings are
-  in `site/server-env`. Shell variables of the same names override it.
+  of git: `bb deploy` reads them from the 1Password Environment named by
+  `:op-environment` in `deploy/site.edn`, through the 1Password CLI
+  (`op environment`, 2.42+). Shell variables of the same names, then a
+  git-ignored `deploy/.env`, override it. Names and meanings are in
+  `site/server-env`.
   Never write these values into tracked files or commit messages.
   Machine-specific notes go in `CLAUDE.local.md` (git-ignored).
 

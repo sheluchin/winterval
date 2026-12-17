@@ -1,9 +1,11 @@
 ;; Where `bb deploy` puts the app: an nginx container serving HTTPS at
 ;; https://<:host>:<:port> with a certificate from the local CA that
 ;; `bb certs` makes (deploy/certs/, git-ignored: private keys).
-;; Which server, and where on it, stays out of git: deploy/.env, served by
-;; 1Password (see site/server-env).
-{:host      "gym.local"
+;; Which server, and where on it, stays out of git (site/server-env): in the
+;; 1Password Environment named here, read through the 1Password CLI, or in
+;; deploy/.env or the shell, which win.
+{:op-environment "winterval deploy"
+ :host      "gym.local"
  :port      443
  :container "winterval"
  :image     "nginx:1.30.9-alpine"
