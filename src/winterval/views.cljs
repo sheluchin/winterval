@@ -1286,10 +1286,12 @@
         fams     (plan-families state)
         fam      (or (some #{(:work/family state)} fams) (first fams))
         fam-name (get-in m/family-index [fam :family/name])
+        ;; the forecast runs two years past today
+        until    (e/day->date (+ 730 (e/date->day today)))
         weeks    (case metric
-                   :kg   (e/work-weeks m/exercises athlete today (e/day->date (+ 730 (e/date->day today))))
-                   :min  (e/minute-weeks m/exercises athlete today (e/day->date (+ 730 (e/date->day today))))
-                   :reps (e/rep-weeks m/exercises athlete today fam (e/day->date (+ 730 (e/date->day today)))))
+                   :kg   (e/work-weeks m/exercises athlete today until)
+                   :min  (e/minute-weeks m/exercises athlete today until)
+                   :reps (e/rep-weeks m/exercises athlete today fam until))
         fmt      (case metric
                    :kg   fmt-kg
                    :min  #(str (.toLocaleString % "en-GB") " min")
@@ -1427,7 +1429,8 @@
         cur         (first plans)
         sched       (:sessions cur)
         changes     (e/plan-changes m/exercises (:athlete state) today)
-        starts      (mapv :start (e/work-weeks m/exercises (:athlete state) today (e/day->date (+ 730 (e/date->day today)))))]
+        ;; ‹ › on the week card stop at the plan's end, not in the forecast
+        starts      (mapv :start (e/work-weeks m/exercises (:athlete state) today today))]
     (if (:plan/draft state)
       [:div (sx :stack)
        (plan-editor state)
