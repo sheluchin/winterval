@@ -94,7 +94,7 @@
       "marks only the week Train is on, under its column"
       (mapv (comp (juxt :replicant/key :y) second) (nodes svg :rect)) => [["now" 37]])))
 
-(specification {:covers {`winterval.charts/work-chart "67a1d3,d8c6e9"
+(specification {:covers {`winterval.charts/work-chart "d4e4b3,18ecde"
                          `winterval.charts/column-path "726384,310fde"}} "work-chart"
   (let [weeks   [{:start "2026-11-16" :done 1000 :planned 0}
                  {:start "2026-11-23" :done 500 :planned 500}
@@ -145,3 +145,98 @@
       => [[[:week/select "2026-11-16"]] [[:week/select "2026-11-23"]] [[:week/select "2026-11-30"]]]
       "leaves out marks for dates outside the chart"
       (count (nodes (sut/work-chart weeks [{:date "2027-03-01" :lifts []}] "2027-03-01" nil kg) :line)) => 3)))
+
+(specification {:covers {`winterval.charts/by-month "c611a5,293b75"
+                         `winterval.charts/ym "b909f7"}} "by-month"
+  (let [weeks [{:start "2026-12-07" :done 0 :planned 200 :asked 200}
+               {:start "2026-11-23" :done 100 :planned 0 :asked 100 :effort 6}
+               {:start "2026-11-30" :done 50 :planned 50 :asked 120 :effort 8}
+               {:start "2026-12-14" :done 0 :planned 0 :forecast 300}]]
+    (assertions
+      "sums each calendar month's weeks, oldest first, starting at its first week"
+      (mapv #(select-keys % [:start :done :planned]) (sut/by-month weeks))
+      => [{:start "2026-11-23" :done 150 :planned 50} {:start "2026-12-07" :done 0 :planned 200}]
+      "sums what the plan asked, and the forecast, only where weeks carry them"
+      (mapv (juxt :asked :forecast) (sut/by-month weeks)) => [[220 nil] [200 300]]
+      "averages the weeks' effort ratings, leaving it out when none has one"
+      (mapv :effort (sut/by-month weeks)) => [7.0 nil]
+      "keeps a week in the month of its Monday, even when it ends in the next"
+      (mapv :start (sut/by-month [{:start "2026-11-30" :done 1 :planned 0}
+                                  {:start "2026-12-07" :done 1 :planned 0}])) => ["2026-11-30" "2026-12-07"]
+      "is empty for no weeks"
+      (sut/by-month []) => [])))
+
+(def year-of-weeks
+  "60 weeks from Mon 5 Jan 2026 to Mon 22 Feb 2027: done, then planned."
+  (mapv (fn [i] {:start (e/day->date (+ (e/date->day "2026-01-05") (* 7 i)))
+                 :done (if (< i 50) 100 0) :planned (if (< i 50) 0 100)})
+        (range 60)))
+
+(specification {:covers {`winterval.charts/window "241347,1b903b"
+                         `winterval.charts/range-weeks "7c668f"}} "window"
+  (let [w     (fn [rng off] (sut/window year-of-weeks "2026-12-17" rng off))
+        span  (fn [{:keys [rows]}] [(:start (first rows)) (:start (peek rows)) (count rows)])]
+    (assertions
+      "opens a 3-month window of weeks with today's week (14 Dec) a quarter in"
+      (span (w :3m 0)) => ["2026-11-23" "2027-02-15" 13]
+      (:monthly? (w :3m 0)) => false
+      "pages back by half its span, and on only as far as the last week"
+      ((juxt :prev :next) (w :3m 0)) => [-6 1]
+      (span (w :3m -6)) => ["2026-10-12" "2027-01-04" 13]
+      "stops at the first and last weeks: no way further there"
+      [(span (w :3m -100)) (:prev (w :3m -100))] => [["2026-01-05" "2026-03-30" 13] nil]
+      [(span (w :3m 100)) (:next (w :3m 100))] => [["2026-11-30" "2027-02-22" 13] nil]
+      "‹ from the far end goes back half a span from where the window really is"
+      (:prev (w :3m 100)) => -5
+      "shows 6 months as weeks"
+      ((juxt :monthly? (comp count :rows)) (w :6m 0)) => [false 26]
+      "sums longer spans into whole months"
+      ((juxt :monthly? (comp count :rows) (comp :start first :rows)) (w :1y 0)) => [true 12 "2026-03-02"]
+      "shows data shorter than the span whole, with nowhere to page"
+      ((juxt (comp count :rows) :prev :next) (w :2y 0)) => [14 nil nil]
+      "All shows every week, by month when there are many, never paged"
+      ((juxt :monthly? (comp count :rows) :prev :next) (w :all 0)) => [true 14 nil nil]
+      ((juxt :monthly? (comp count :rows)) (sut/window (subvec year-of-weeks 0 10) "2026-12-17" :all 0)) => [false 10]
+      "is empty with no weeks"
+      (sut/window [] "2026-12-17" :3m 0) => {:rows [] :monthly? false :prev nil :next nil})))
+
+(specification {:covers {`winterval.charts/month-label "533150,3031b3"}} "month-label"
+  (assertions
+    "is each month's initial when bars are wide, January as its year"
+    (mapv #(sut/month-label % 21) ["2026-11-02" "2027-01-04"]) => ["N" "’27"]
+    "is every 3rd month when narrower, January as the full year"
+    (mapv #(sut/month-label % 11) ["2027-01-04" "2026-10-05" "2026-11-02"]) => ["2027" "Oct" nil]
+    "is every 6th month, then only years, as bars get thinner"
+    (mapv #(sut/month-label % 6) ["2026-07-06" "2026-10-05"]) => ["Jul" nil]
+    (mapv #(sut/month-label % 2) ["2027-01-04" "2026-07-06"]) => ["2027" nil]))
+
+(specification {:covers {`winterval.charts/work-chart "d4e4b3,18ecde"
+                         `winterval.charts/days-in-month "aa7aa7,096c8d"}} "work-chart by month, with a forecast"
+  (let [rows  [{:start "2026-11-02" :done 4000 :planned 0}
+               {:start "2026-12-07" :done 1000 :planned 2000 :forecast 1000}
+               {:start "2027-01-04" :done 0 :planned 0 :forecast 5000}]
+        svg   (sut/work-chart rows [{:date "2026-12-16" :lifts []}] "2026-12-17" "2026-12-14"
+                              {:fmt str :aria "a" :monthly? true :select (fn [s] [[:week/select s]])})
+        paths (nodes svg :path)
+        fc    (filter #(= 0.3 (:fill-opacity (second %))) paths)
+        txt   (map last (nodes svg :text))
+        x-of  (fn [label] (some #(when (= label (last (nth % 3 nil))) (double (get-in % [2 1 :x1])))
+                                (nodes svg :g)))]
+    (assertions
+      "draws the forecast faint and dashed in the planned gray, apart from Done and To do"
+      (map #((juxt :fill :stroke-dasharray) (second %)) fc)
+      => [["var(--viz-planned)" "2 1.5"] ["var(--viz-planned)" "2 1.5"]]
+      "stacks it over To do, which loses its rounded cap under it"
+      (map #(boolean (re-find #"Q" (:d (second %)))) paths) => [true false false true true]
+      "counts the forecast in the axis top"
+      (contains? (set txt) "5000") => true
+      "names each month under its band, January by its year"
+      (filter #{"N" "D" "’27"} txt) => ["N" "D" "’27"]
+      "bands the month holding the selected week"
+      (map (comp :x second) (filter #(= "sel" (:replicant/key (second %))) (nodes svg :rect))) => [126]
+      "places New plan and Today on their day within the month"
+      [(x-of "New plan") (x-of "Today")]
+      => [(double (+ 126 (* 94 15/31))) (double (+ 126 (* 94 33/62)))]
+      "a month's tap selects its first week"
+      (keep #(get-in (second %) [:on :click]) (nodes svg :rect))
+      => [[[:week/select "2026-11-02"]] [[:week/select "2026-12-07"]] [[:week/select "2027-01-04"]]])))

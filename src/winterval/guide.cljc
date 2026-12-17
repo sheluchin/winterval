@@ -71,6 +71,10 @@
             "The chart shows each week's work. Blue is done and grey is still to come. Tap a bar to see that week's lifts, results and notes underneath."
             "The line is what the plan set for each week. Miss a day and that week's bar falls short of it; the work moves to a later week, whose bar rises above its line."
             "The faint line under the bars is how hard each week felt, from your ratings."
+            (str "The chips above the chart pick how much time it shows: " (str/join ", " (map second v/chart-ranges))
+                 ". It opens on " (second (first v/chart-ranges)) " with this week near the start, so most of it is ahead. ‹ and › move back or on by half that.")
+            "Over 6 months, each bar is a whole month added up. Tap one to see its first week; the numbers above the chart are always for one week."
+            "Faint dashed bars after your plan ends are the Forecast: a guess, assuming each plan you finish is followed by the same lifts one bell up. It isn't a plan until you start one."
             (str "Month shows a calendar instead: " (cal-term :done) ", " (cal-term :partial) " (a lift fell short), "
                  (cal-term :open) " (some lifts logged) and " (cal-term :planned) " for days ahead.")
             (str (v/place-name :change-plan) " is where you change your lifts, bells or training days. New days or bells keep your progress; a different exercise starts a fresh plan.")

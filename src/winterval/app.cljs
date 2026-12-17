@@ -610,6 +610,9 @@
                                  "Plan updated."))))))))
 
     :work/metric  (assoc state :work/metric (first args))
+    ;; the chart's span, and how far ‹ › paged it (weeks); a new span opens on today
+    :work/range   (-> state (assoc :work/range (first args)) (dissoc :work/offset))
+    :work/offset  (assoc state :work/offset (first args))
     :work/family  (assoc state :work/family (first args))
     :cal/month    (assoc state :cal/month (first args))
     ;; a workout card's (i): show or hide how to do the lift

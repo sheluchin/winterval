@@ -244,6 +244,7 @@
    ;; :asked, what the plan asked for (logged as prescribed + planned): the chart's plan line
    ::work-week  [:map [:start ::date] [:done nat-int?] [:planned nat-int?]
                  [:asked {:optional true} nat-int?]
+                 [:forecast {:optional true} nat-int?]
                  ;; mean effort (1-10) of the week's rated lifts, when any are
                  [:effort {:optional true} number?]]
    ;; a week of the current plan as Train counts them (Week 1, 2, ...): kg
@@ -289,6 +290,17 @@
                   [:extra {:optional true} :string]
                   [:live {:optional true} :boolean]]
    ::cells       [:tuple ::cell ::cell ::cell ::cell]
+
+   ;; --- Stats chart window ----------------------------------------------------
+   ;; how much time the chart shows (winterval.vocab/chart-ranges)
+   ::chart-range  [:enum :3m :6m :1y :2y :all]
+   ;; what the chart shows: its rows (weeks, or months summed when :monthly?),
+   ;; and the :work/offset (weeks) ‹ and › move to; nil when that way is the edge
+   ::chart-window [:map
+                   [:rows [:vector ::work-week]]
+                   [:monthly? :boolean]
+                   [:prev [:maybe int?]]
+                   [:next [:maybe int?]]]
 
    ;; --- UI ----------------------------------------------------------------
    ::classes   [:vector :string]

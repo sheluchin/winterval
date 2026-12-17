@@ -155,6 +155,8 @@
                          "text-muted-foreground"]}
    :legend-key  {:class ["inline-flex" "size-6" "items-center" "justify-center" "rounded" "text-xs"]}
    :legend-swatch {:class ["inline-block" "size-3" "rounded-sm"]}
+   ;; the chart's Forecast column: faint gray, dashed outline
+   :legend-forecast {:class ["border" "border-dashed" "border-[var(--viz-planned)]" "bg-[var(--viz-planned)]/30"]}
    :legend-dot  {:class ["inline-block" "size-2" "rounded-full" "bg-[var(--viz-label)]"]}
    :legend-line {:class ["inline-block" "w-3.5" "h-0" "border-t-2" "border-[var(--viz-strong)]"]}
    :readout     {:class ["font-semibold" "text-foreground" "tabular-nums"]}
@@ -202,6 +204,8 @@
                          "has-disabled:cursor-default"]}
    :tap-off     {:class ["border-transparent" "bg-muted" "text-muted-foreground" "opacity-60"]}
    :seg         {:class ["grid" "grid-cols-3" "gap-1" "rounded-lg" "bg-muted" "p-1"]}
+   ;; five across: the Stats chart's range chips
+   :seg-5       {:class ["grid" "grid-cols-5" "gap-1" "rounded-lg" "bg-muted" "p-1"]}
    ;; every segment sets aria-pressed "true" or "false": the muted text keys
    ;; off it, so it never fights :seg-on's text colour
    :seg-btn     {:class ["min-h-11" "rounded-md" "text-base" "font-medium" "aria-[pressed=false]:text-muted-foreground"]}
@@ -1255,6 +1259,23 @@
          [:span (sx :legend-key {:class class}) mark] label])
       [:span (sx :inline) [:span (sx [:legend-key :cal-today])] "Today"]]]))
 
+(defn- range-row
+  "How much time the chart shows: ‹ and › page by half the span, chips pick
+  the span. `prev` and `nxt` are the offsets they go to; nil disables one."
+  [rng prev nxt]
+  (let [step (fn [to label aria]
+               (ui/button {:variant :outline :size :icon :aria-label aria :disabled (nil? to)
+                           :on {:click [[:work/offset to]]}} label))]
+    [:div (sx :inline {:replicant/key "range"})
+     (step prev "‹" "Earlier")
+     [:div (sx [:seg-5 :grow] {:role "group" :aria-label "Time shown"})
+      (for [[k label] voc/chart-ranges]
+        [:button (sx [:seg-btn (when (= k rng) :seg-on)]
+                     {:type "button" :replicant/key (name k) :aria-pressed (str (= k rng))
+                      :on {:click [[:work/range k]]}})
+         label])]
+     (step nxt "›" "Later")]))
+
 (defn- chart-card
   "One card for every week of every plan: the work chart, or the month
   calendar in its place. Both pick the selected week."
@@ -1273,9 +1294,12 @@
                    :kg   fmt-kg
                    :min  #(str (.toLocaleString % "en-GB") " min")
                    :reps #(str (.toLocaleString % "en-GB") " reps"))
-        {:keys [done planned asked effort]} (some #(when (= monday (:start %)) %) weeks)
+        {:keys [done planned asked effort forecast]} (some #(when (= monday (:start %)) %) weeks)
         change   (some #(when (in-week? monday (:date %)) %) changes)
-        other    (some (fn [[k label]] (when (not= k view) [k label])) voc/week-views)]
+        other    (some (fn [[k label]] (when (not= k view) [k label])) voc/week-views)
+        rng      (or (some #{(:work/range state)} (map first voc/chart-ranges)) (ffirst voc/chart-ranges))
+        {:keys [rows monthly? prev] nxt :next} (ch/window weeks today rng (:work/offset state 0))
+        fc?      (boolean (some :forecast rows))]
     [:div (sx [:panel :panel-plain :stack-tight])
      [:div (sx :inline)
       (if (= view :chart)
@@ -1301,21 +1325,29 @@
          [:span (sx :readout) (fmt (or done 0))] " done"
          (when (pos? (or asked 0)) [:span " of " [:span (sx :readout) (fmt asked)] " planned"])
          (when (pos? (or planned 0)) [:span " · " (fmt planned) " to do"])
+         (when (pos? (or forecast 0)) [:span " · forecast " (fmt forecast)])
          (when effort [:span " · effort " effort])
          (when change [:span " · New plan: " (str/join " + " (:lifts change))])]
+        (when (seq weeks) (range-row rng prev nxt))
         (if (seq weeks)
-          (ch/work-chart weeks changes today monday
+          (ch/work-chart rows changes today monday
                          {:fmt    (if (= metric :kg) ch/fmt-tonnes str)
                           :aria   (str (case metric :kg "kg moved" :min "Minutes" :reps (str fam-name " reps"))
-                                       " per week, done and planned, across every plan. Tap a week to show it")
+                                       (if monthly? " per month" " per week")
+                                       ", done and planned, across every plan"
+                                       (when fc? ", then a forecast for later plans, one bell up each")
+                                       ". Tap " (if monthly? "a month to show its first week" "a week to show it"))
+                          :monthly? monthly?
                           :select (fn [start] [[:week/select start] [:week/reveal]])})
           [:p (sx :muted {:replicant/key "empty"}) "Nothing to chart yet. Plan your lifts, then log one."])
         [:div (sx :legend {:replicant/key "legend"})
          [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-done)]"]})] "Done"]
          [:span (sx :inline) [:span (sx :legend-swatch {:class ["bg-[var(--viz-planned)]"]})] "To do"]
          [:span (sx :inline) [:span (sx :legend-line)] "Plan"]
+         (when fc?
+           [:span (sx :inline) [:span (sx [:legend-swatch :legend-forecast])] "Forecast"])
          ;; New plan and Today are labelled on the chart itself
-         (when (some :effort weeks)
+         (when (some :effort rows)
            [:span (sx :inline) [:span (sx :legend-dot)] "Effort"])]))]))
 
 (defn- rel-week [this monday]
