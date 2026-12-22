@@ -64,6 +64,14 @@ The release build in `public/` is static files. Any host that serves them
 over HTTPS works, and HTTPS is needed for the app to install and work
 offline.
 
+## GitHub Pages
+
+Every push to `main` runs `.github/workflows/pages.yml`: it runs `bb release`
+(tests included) and publishes `public/` to
+https://sheluchin.github.io/winterval/. The app has no backend, so nothing
+else is needed. Its data lives in the browser per origin, so moving from
+another host means Settings → Backup and restore.
+
 ## Deploying to your own server
 
 `bb deploy` is how I host it: an nginx container on a home server, with a
